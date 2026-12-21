@@ -4,6 +4,7 @@ import { learningState, next } from "./classroom.ts";
 import { status, statuses, type Evidence } from "./engine.ts";
 import {
   calculationFeedback,
+  conceptualChanges,
   advice,
   change,
   groups,
@@ -30,6 +31,9 @@ function Answer({ e, stage }: { e: Evidence; stage: string }) {
           <small>직접 쓴 설명</small>
           <blockquote>{extra.join(" · ")}</blockquote>
         </>
+      )}
+      {e.priorClaim && (
+        <small>직접 밝힌 이전 생각 · {e.priorClaim}</small>
       )}
       <b>
         {verdict(e)} · {e.mark}
@@ -105,6 +109,22 @@ export function LearningRecord({
           {calculationFeedback(s).map((line, i) => (
             <p key={i}>{line}</p>
           ))}
+          {conceptualChanges(s).length > 0 && (
+            <div className="reflection">
+              <h4>개념 변화 추적</h4>
+              {conceptualChanges(s).map((tr) => (
+                <div key={tr.id}>
+                  <b>
+                    {concepts[tr.id].label} · {tr.outcome}
+                  </b>
+                  {tr.before && <p>처음 생각 · {tr.before}</p>}
+                  {tr.after && <p>수정 후 · {tr.after}</p>}
+                  {tr.transfer && <p>추가 확인 · {tr.transfer}</p>}
+                  <small>{tr.summary}</small>
+                </div>
+              ))}
+            </div>
+          )}
           {focus && (
             <div className="reflection">
               <b>지도 제안 · {concepts[focus].label}</b>

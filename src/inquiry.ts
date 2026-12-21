@@ -139,6 +139,88 @@ export function excerpt(s: Student, id: Id) {
     : undefined;
 }
 
+export type ConceptTrajectory = {
+  id: Id;
+  outcome: "교정 확인" | "지속 확인 필요";
+  before: string;
+  after?: string;
+  transfer?: string;
+  summary: string;
+};
+
+export function conceptualChanges(s: Student): ConceptTrajectory[] {
+  if (s.step !== 3) return [];
+  const all = s.retest ? [...s.log, s.retest] : s.log;
+  const out: ConceptTrajectory[] = [];
+  for (const id of ids) {
+    const items = all.filter((e) => e.id === id);
+    if (!items.length) continue;
+    const first = items[0];
+    const followUps = items.slice(1);
+    const firstErr = items.find((e) => e.mark === "개념 오류 의심");
+    const lastOk = items.findLast((e) => e.mark === "근거 있음");
+    const selfRevised = items.find((e) => e.priorClaim);
+
+    // Case 1: Wrong initial voltage prediction corrected in POE explanation
+    if (
+      id === "voltage" &&
+      s.choice &&
+      s.choice !== predictions[0] &&
+      s.choice !== predictions[3] &&
+      first?.stage === "설명" &&
+      first.mark === "근거 있음"
+    ) {
+      const transfer = followUps.find((e) => e.mark === "근거 있음");
+      out.push({
+        id,
+        outcome: "교정 확인",
+        before: `${s.choice}${s.reason ? " · " + s.reason : ""}`,
+        after: first.response || s.explain,
+        transfer: transfer?.quote || transfer?.response,
+        summary: transfer
+          ? "관찰 후 처음 예측을 수정했고, 추가 문항에서도 같은 관계를 적용했습니다."
+          : "관찰 결과를 바탕으로 처음 예측을 바르게 수정했습니다.",
+      });
+      continue;
+    }
+
+    // Case 2: Earlier misconception or explicit self-correction followed by valid evidence
+    const errIdx = firstErr ? items.indexOf(firstErr) : -1;
+    const okIdx = lastOk ? items.indexOf(lastOk) : -1;
+    if ((errIdx >= 0 && okIdx > errIdx) || (selfRevised && lastOk)) {
+      const before =
+        selfRevised?.priorClaim || firstErr?.quote || firstErr?.response || "";
+      const after = lastOk?.quote || lastOk?.response || "";
+      const retestOk =
+        s.retest?.id === id && s.retest.mark === "근거 있음"
+          ? s.retest.quote || s.retest.response
+          : undefined;
+      out.push({
+        id,
+        outcome: "교정 확인",
+        before,
+        after,
+        transfer: retestOk && retestOk !== after ? retestOk : undefined,
+        summary: retestOk
+          ? "이전 오개념을 수정했으며, 힌트 없는 독립 재확인에서도 바르게 적용했습니다."
+          : "이전 생각의 오류를 수정하고 바른 과학적 근거를 제시했습니다.",
+      });
+      continue;
+    }
+
+    // Case 3: Persistent misconception not yet corrected
+    if (errIdx >= 0 && okIdx < errIdx) {
+      out.push({
+        id,
+        outcome: "지속 확인 필요",
+        before: firstErr?.quote || firstErr?.response || "",
+        summary: "오개념 의심 응답 이후 아직 교정 근거가 확인되지 않았습니다.",
+      });
+    }
+  }
+  return out;
+}
+
 export function calculationFeedback(s: Student) {
   const calculation = s.log.find((e) => e.id === "apply")?.calculation;
   if (!calculation) return [];
