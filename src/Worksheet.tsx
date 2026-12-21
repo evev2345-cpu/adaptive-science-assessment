@@ -118,6 +118,7 @@ function Quiz({
         )}
         <button
           className="primary wide"
+          aria-busy={busy}
           disabled={!a || !r || busy}
           onClick={() =>
             run(() => submitAnswer(attempt(s, q, stage, a, r, explanation)))
@@ -126,6 +127,12 @@ function Quiz({
           {busy ? "답과 이유를 살펴보고 있어요…" : "응답 제출"} <ArrowRight />
         </button>
       </fieldset>
+      {busy && (
+        <p role="status" className="busy-note">
+          AI가 답과 이유를 살펴보고 있어요. 잠시만 기다려 주세요. 화면을 옮기지
+          마세요.
+        </p>
+      )}
       {busy && room.model && (
         <p role="status">
           처음에는 모델을 불러오는 데 시간이 걸려요. · {seconds}초
@@ -481,6 +488,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
           )}
           <button
             className="wide primary"
+            aria-busy={busy}
             disabled={busy || !ready(s, room)}
             onClick={advance}
           >
@@ -489,6 +497,17 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
               : ["예측 제출", "관찰 기록 제출", "설명 제출"][k]}
             <ArrowRight />
           </button>
+          {!busy && (k === 0 || k === 2) && (
+            <small className="submit-hint">
+              제출하면 수정할 수 없어요. 짧아도 괜찮으니 내 생각대로 적어 보세요.
+            </small>
+          )}
+          {busy && (
+            <p role="status" className="busy-note">
+              AI가 예측과 설명을 살펴보고 있어요. 잠시만 기다려 주세요. 화면을
+              옮기지 마세요.
+            </p>
+          )}
         </>
       )}
       {busy && room.model && (

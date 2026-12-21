@@ -39,7 +39,9 @@ function App() {
   const [rooms, set] = useState(read),
     [mode, M] = useState(0),
     [index, I] = useState(0),
-    [group, G] = useState(0);
+    [group, G] = useState(0),
+    [pending, setPending] = useState(0);
+  const busy = pending > 0;
   const room = rooms[group],
     s = room.students[index];
   useEffect(() => {
@@ -47,6 +49,15 @@ function App() {
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
   // Scroll only when a new activity opens, never on a text edit.
   useEffect(() => {
     if (mode !== 2 && window.matchMedia("(max-width: 860px)").matches)
@@ -97,7 +108,13 @@ function App() {
       JSON.stringify(before.students[position]) !== snapshot
     )
       throw Error("수업 또는 답안이 변경되어 요청을 건너뛰었습니다.");
-    const evidence = await analyze(model, student);
+    setPending((n) => n + 1);
+    let evidence: Evidence[];
+    try {
+      evidence = await analyze(model, student);
+    } finally {
+      setPending((n) => Math.max(0, n - 1));
+    }
     const latest = read(),
       target = latest[group],
       current = target.students[position];
@@ -123,9 +140,15 @@ function App() {
     } = input;
     const snapshot = JSON.stringify(s);
     const model = room.model;
-    const result: Evidence = model
-      ? await request("check", { model, input })
-      : mock.check(question, answer, reason);
+    setPending((n) => n + 1);
+    let result: Evidence;
+    try {
+      result = model
+        ? await request("check", { model, input })
+        : mock.check(question, answer, reason);
+    } finally {
+      setPending((n) => Math.max(0, n - 1));
+    }
     const latest = read();
     const current = latest[group],
       student = current.students[index];
@@ -157,11 +180,12 @@ function App() {
             </span>
             사이언스랩
           </div>
-          <nav>
+          <nav aria-label="주요 메뉴">
             {["수업 활동", "보충 과제", "교사 대시보드"].map((t, i) => (
               <button
                 className={mode === i ? "selected" : ""}
                 key={i}
+                disabled={busy}
                 onClick={() => M(i)}
               >
                 {[<FlaskConical />, <BookOpen />, <LayoutDashboard />][i]}
@@ -174,6 +198,7 @@ function App() {
             <select
               aria-label="학급"
               value={group}
+              disabled={busy}
               onChange={(e) => {
                 G(+e.target.value);
                 I(0);
@@ -191,6 +216,7 @@ function App() {
                 <select
                   aria-label="학생"
                   value={index}
+                  disabled={busy}
                   onChange={(e) => I(+e.target.value)}
                 >
                   {room.students.map((_, i) => (
