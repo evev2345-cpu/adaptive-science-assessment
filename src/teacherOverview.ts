@@ -61,7 +61,7 @@ function findMisconceptionQuoteForConcept(
   st: Student,
   id: Id,
 ): string | undefined {
-  const all: Evidence[] = [...st.log, ...(st.retest ? [st.retest] : [])];
+  const all: Evidence[] = [...st.log, ...(st.retest && st.target === st.retest.id ? [st.retest] : [])];
   const err = [...all]
     .reverse()
     .find((e) => e.id === id && e.mark === "개념 오류 의심");
@@ -104,7 +104,7 @@ export function buildTeacherOverview(room: Room) {
       i,
       hasCheck:
         st.step === 3 &&
-        [...st.log, ...(st.retest ? [st.retest] : [])].some(
+        [...st.log, ...(st.retest && st.target === st.retest.id ? [st.retest] : [])].some(
           (e) => e.verification === "교사 확인",
         ),
     }))

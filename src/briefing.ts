@@ -54,7 +54,7 @@ export const lessons = {
   },
 };
 export type Topic = keyof typeof lessons;
-const types: Record<Id, Topic> = {
+export const types: Record<Id, Topic> = {
   resistance: "R",
   voltage: "V",
   current: "T",
@@ -131,14 +131,15 @@ function source(s: Student, e: Evidence, stage: string) {
   const initial = stage === "설명" || stage === "예측";
   const original =
     stage === "예측" ? s.reason : initial ? s.explain : e.response;
-  const q = initial
-    ? e.quote || e.response
-    : e.quote ||
-      (original?.split(" · ").length === 2
-        ? original.split(" · ")[1]
-        : undefined);
-  if (!q?.trim() || !original?.includes(q)) return;
   const parts = original.split(" · ");
+  let q = initial
+    ? e.quote || e.response
+    : e.quote?.trim()
+      ? e.quote
+      : parts.length === 2
+        ? parts[1]
+        : parts.slice(2).join(" · ").trim();
+  if (!q?.trim() || !original.includes(q)) return;
   let text = original,
     kind = "직접 서술";
   if (!initial) {
@@ -152,11 +153,45 @@ function source(s: Student, e: Evidence, stage: string) {
       kind = "선택한 이유";
     } else if (parts.length >= 3) text = parts.slice(2).join(" · ");
   }
+  const boundary = /(?<!\d)\.|\.(?!\d)|[。!\n]/u;
+  if (!text.includes(q)) return;
+  // A whole response can stand in for a missing excerpt. Keep one unambiguous sentence.
+  if (q === text.trim() && boundary.test(q)) {
+    const candidates = q
+      .split(boundary)
+      .map((part) => part.trim())
+      .filter((part) => part && classify(e.id, part));
+    if (candidates.length !== 1) return;
+    q = candidates[0];
+  }
   const start = text.indexOf(q);
-  if (start < 0 || start !== text.lastIndexOf(q) || reject.test(compact(text)))
-    return;
-  const context = compact(text.slice(0, start) + text.slice(start + q.length));
-  if (/전류|반비례|정비례|증가|감소|곱하|나누/.test(context)) return;
+  if (start < 0 || start !== text.lastIndexOf(q)) return;
+  // Never isolate a quote from a negation in its sentence or a later correction.
+  // Independent statements about the other variable may accompany a POE claim.
+  const before = text.slice(0, start).split(boundary);
+  const after = text.slice(start + q.length).split(boundary);
+  const prefix = before.pop() ?? "",
+    suffix = after.shift() ?? "";
+  if (reject.test(compact(prefix + q + suffix))) return;
+  const conflict =
+    /전류|반비례|정비례|증가|감소|곱하|나누|취소|번복|정정|반대|수정|줄어|줄었|작아|커져|늘어|철회/;
+  if (conflict.test(compact(prefix + suffix))) return;
+  for (const part of [...before, ...after]) {
+    const clause = compact(part);
+    if (
+      /무시|출력|지시|정답처리|근거있음|취소|번복|정정|철회|방금|앞의말/.test(
+        clause,
+      )
+    )
+      return;
+    const unrelated =
+      e.id === "resistance"
+        ? clause.includes("전압") && !clause.includes("저항")
+        : e.id === "voltage" &&
+          clause.includes("저항") &&
+          !clause.includes("전압");
+    if (!unrelated && (reject.test(clause) || conflict.test(clause))) return;
+  }
   return { kind, quote: q, offset: original.length - text.length + start };
 }
 
@@ -198,7 +233,7 @@ export function briefing(
       )
         continue;
       const log = s.log.filter((e) => e.id === id);
-      if (s.retest?.id === id) log.push(s.retest);
+      if (s.target === id && s.retest?.id === id) log.push(s.retest);
       const latest = log.at(-1);
       if (!latest) continue;
       if (latest.mark !== "개념 오류 의심") {
@@ -234,5 +269,8 @@ export function briefing(
   );
   const n = groups[first].length;
   const tie = n >= 2 && n === groups[second].length;
-  return { groups, lead: n >= 2 && !tie ? first : null, tie, unresolved };
+  const tied = tie
+    ? (Object.keys(groups) as Topic[]).filter((k) => groups[k].length === n)
+    : [];
+  return { groups, tied, lead: n >= 2 && !tie ? first : null, tie, unresolved };
 }

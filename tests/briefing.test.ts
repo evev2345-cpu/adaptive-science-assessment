@@ -75,3 +75,80 @@ test("서버는 검증된 주제와 정수 집계만 허용", () => {
   ])
     assert.ok(!briefingInput({ ...value, ...patch }));
 });
+
+test("다른 문장과 독립적인 오류 인용은 살리고 번복과 부정은 보류", () => {
+  const room = sample();
+  for (const s of room.students.slice(0, 2)) {
+    const q = s.explain;
+    s.explain = "전압이 커지면 전류가 증가한다. " + q + ".";
+  }
+  assert.equal(run(room).groups.R.length, 2);
+  const s = room.students[0],
+    q = s.log.find((x) => x.id === "resistance")!.response;
+  for (const text of [
+    q + "는 말은 틀렸어요.",
+    q + ". 이건 틀렸어요.",
+    q + ". 실제로는 반대로 줄어든다.",
+    q + ". 저항이 증가하면 전류는 감소한다.",
+    q + ". 방금 말은 취소할게요.",
+  ]) {
+    s.explain = text;
+    assert.equal(run(room).lead, null, text);
+  }
+});
+test("직접 작성한 후속 이유의 인용 누락만 복원", () => {
+  const room = sample(),
+    s = room.students[0],
+    q = bank.resistance[0];
+  const e = mock.check(q, q.wrong, q.trap);
+  const text = "저항이 커지면 전류도 커져요";
+  e.response += " · " + text;
+  s.log.push(e);
+  const row = run(room).groups.R[0];
+  assert.equal(row.quote, text);
+  assert.equal(row.kind, "직접 서술");
+  assert.equal(e.response.slice(row.offset), text);
+  e.quote = "없는 말";
+  assert.equal(run(room).lead, null);
+  delete e.quote;
+  e.response += " · 이건 틀렸어요";
+  assert.equal(run(room).lead, null);
+});
+test("배정 개념과 다른 재확인은 과거 오류를 가리거나 새로 만들 수 없다", () => {
+  const room = sample(),
+    s = room.students[0],
+    q = bank.resistance[3];
+  s.target = "voltage";
+  s.retest = mock.check(q, q.answer, q.why);
+  assert.equal(run(room).groups.R.length, 2);
+  s.log.find((e) => e.id === "resistance")!.mark = "근거 부족";
+  s.retest = mock.check(q, q.wrong, q.trap);
+  assert.equal(run(room).groups.R.length, 1);
+});
+test("동률에서는 최다 유형만 함께 표시", () => {
+  const room = sample();
+  for (const s of room.students.slice(0, 2)) {
+    const v = s.log.find((e) => e.id === "voltage")!;
+    v.response = "전압을 올리면 전류는 줄어든다";
+    v.mark = "개념 오류 의심";
+    s.explain += ". " + v.response;
+  }
+  const result = run(room);
+  assert.equal(result.lead, null);
+  assert.equal(result.tie, true);
+  assert.equal(result.groups.V.length, 2);
+  assert.equal(result.groups.R.length, 2);
+});
+
+test("전체 설명만 저장된 경우 관련 문장 한 곳만 인용", () => {
+  const room = sample(),
+    s = room.students[0],
+    q = s.explain;
+  const e = s.log.find((x) => x.id === "resistance")!;
+  e.response = s.explain = "전압이 커지면 전류가 증가한다. " + q + ".";
+  const row = run(room).groups.R[0];
+  assert.equal(row.quote, q);
+  assert.equal(row.offset, s.explain.indexOf(q));
+  e.response = s.explain += " 아니, 저항이 커지면 전류는 줄어든다.";
+  assert.equal(run(room).lead, null);
+});

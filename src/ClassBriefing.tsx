@@ -1,7 +1,15 @@
 import { useState, useEffect } from "react";
 import type { Room } from "./classroom.ts";
 import type { buildTeacherOverview } from "./teacherOverview.ts";
-import { briefing, lessons, alternatives, type Topic } from "./briefing.ts";
+import { concepts, type Id } from "./content.ts";
+import { guiding } from "./inquiry.ts";
+import {
+  briefing,
+  types,
+  lessons,
+  alternatives,
+  type Topic,
+} from "./briefing.ts";
 
 type Input = { topic: Topic; direct: number; selected: number; repeat: number };
 function Question({ input, model }: { input: Input; model?: string }) {
@@ -77,11 +85,21 @@ function Question({ input, model }: { input: Input; model?: string }) {
 export function ClassBriefing({
   room,
   overview,
+  focus,
 }: {
+  focus?: Id;
   room: Room;
   overview: ReturnType<typeof buildTeacherOverview>;
 }) {
-  const { lead, groups, tie, unresolved } = briefing(room, overview);
+  const { lead, groups, tie, tied, unresolved } = briefing(room, overview);
+  // Supplemental material uses the same post-lesson trajectories as the overview.
+  const supplemental = room.config.required.filter(
+    (id) =>
+      types[id] !== lead &&
+      (id === focus ||
+        overview.studentProfiles.filter((p) => p.suspectIds.includes(id))
+          .length >= 2),
+  );
   const rows = lead ? groups[lead] : [];
   const selected = rows.filter((e) => e.kind === "선택한 이유").length;
   const input = lead
@@ -93,9 +111,9 @@ export function ClassBriefing({
       }
     : null;
   return (
-    <section aria-label="다음 수업 브리핑">
+    <section id="feedback" aria-label="다음 수업 브리핑">
       <h2>
-        다음 수업 브리핑 <em>교사 검토용</em>
+        다음 수업 브리핑 <em>학급 지도 제안 · 교사 검토용</em>
       </h2>
       {lead && input ? (
         <>
@@ -115,7 +133,11 @@ export function ClassBriefing({
       ) : (
         <p>
           {tie
-            ? "가장 많은 응답 유형이 동률이라 한 가지 주제로 좁히지 않았습니다."
+            ? "공동 최다 · " +
+              tied
+                .map((k) => lessons[k].title + " " + groups[k].length + "명")
+                .join(" / ") +
+              " — 한 가지 주제로 좁히지 않았습니다."
             : "같은 유형을 확인할 수 있는 학생이 두 명 미만입니다."}
         </p>
       )}
@@ -148,6 +170,24 @@ export function ClassBriefing({
               ))}
             </details>
           ),
+      )}
+      {supplemental.length > 0 && (
+        <details>
+          <summary>추가로 살펴볼 개념과 지도 자료</summary>
+          {supplemental.map((id) => (
+            <div key={id}>
+              <b>{concepts[id].label}</b>
+              <p>{guiding[id]}</p>
+              <small>확인할 내용 · {concepts[id].rule}</small>
+            </div>
+          ))}
+        </details>
+      )}
+      {room.feedback && (
+        <details>
+          <summary>이전 수업의 피드백 기록 · 교사 전용</summary>
+          {room.feedback}
+        </details>
       )}
     </section>
   );

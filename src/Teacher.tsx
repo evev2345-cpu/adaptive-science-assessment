@@ -5,9 +5,6 @@ import {
   MessageCircleQuestion,
 } from "lucide-react";
 import { LearningRecord } from "./LearningRecord.tsx";
-import {
-  guiding,
-} from "./inquiry.ts";
 import { ClassBriefing } from "./ClassBriefing.tsx";
 import { buildTeacherOverview } from "./teacherOverview.ts";
 import { LocalSettings } from "./LocalAI.tsx";
@@ -123,7 +120,6 @@ export function Teacher({
     closed = phase === 4;
   const a = summary(room),
     after = summary(room, true);
-  const common = after.stats.filter((x) => x.suspects >= 2);
   const { count, remaining } = stageProgress(room);
   const recipients = students.filter((s) => s.target);
   const checks = recipients.filter((s) => s.retest).length;
@@ -1031,40 +1027,7 @@ export function Teacher({
           </table>
         </div>
       </section>
-      <ClassBriefing room={room} overview={overview} />
-      <section id="feedback">
-        <h2>
-          학급 지도 제안 <em>교사용 · 규칙 기반</em>
-        </h2>
-        <p>
-          같은 개념에서 오개념 의심 또는 보충 지도 필요가 2명 이상인 경우입니다.
-          학생별 응답에서 실제 오류가 같은지 확인하세요.
-        </p>
-        {common.length ? (
-          common.map((x) => (
-            <div className="reflection" key={x.id}>
-              <b>
-                {concepts[x.id].label} · {x.suspects}명
-              </b>
-              <p>{guiding[x.id]}</p>
-              <small>확인할 내용 · {concepts[x.id].rule}</small>
-            </div>
-          ))
-        ) : (
-          <p>공통 오개념 후보가 없습니다.</p>
-        )}
-        {review > 0 && !common.some((x) => x.id === focus.id) && (
-          <p>
-            추가 확인 · {concepts[focus.id].label} — {guiding[focus.id]}
-          </p>
-        )}
-        {room.feedback && (
-          <details>
-            <summary>이전 수업의 피드백 기록 · 교사 전용</summary>
-            {room.feedback}
-          </details>
-        )}
-      </section>
+      <ClassBriefing room={room} overview={overview} focus={review ? focus.id : undefined} />
       {!closed && <LocalSettings room={room} save={save} />}
       {!closed && room.model && (
         <ClassReview key={room.model} room={room} diagnose={diagnose} />

@@ -202,7 +202,7 @@ export function conceptTrajectory(
   const initial = logItems[0];
   const followUps = logItems.slice(1);
   const practice = s.practice?.id === id ? s.practice : undefined;
-  const retest = s.retest?.id === id ? s.retest : undefined;
+  const retest = s.target === id && s.retest?.id === id ? s.retest : undefined;
 
   // Separate wrong initial prediction for voltage when the stored POE evidence is from the explanation stage.
   const wrongPrediction =
