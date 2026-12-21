@@ -19,6 +19,7 @@ export type Student = Poe & {
   practice?: Evidence;
   retest?: Evidence;
   target?: Id;
+  targetReason?: string;
 };
 export type Room = {
   model?: string;
@@ -44,49 +45,66 @@ export function submit(s: Student) {
   s.log = mock.diagnose(s);
   s.step = 3;
 }
-export function next(s: Student, c: Config) {
+// Select from the original evidence. Closing a lesson masks unfinished
+// diagnoses for display, but must not change instructional priorities.
+function needs(s: Student, c: Config) {
   const used = s.log.slice(ids.length);
-  if (s.step !== 3 || used.length >= c.max) return;
-  const candidates = c.required.filter(
-    (id) =>
-      status(s.log, id, c.min) !== statuses[0] &&
-      used.filter((e) => e.id === id).length < 2,
-  );
-  const rank = (id: Id) =>
-    Number(status(s.log, id, c.min) !== statuses[2]) +
-    2 * used.filter((e) => e.id === id).length;
-  const id = candidates.sort((a, b) => rank(a) - rank(b))[0];
-  if (id) return bank[id][used.filter((e) => e.id === id).length];
+  return c.required
+    .map((id) => {
+      const state = status(s.log, id, c.min);
+      const last = s.log.findLast((e) => e.id === id);
+      const attempts = used.filter((e) => e.id === id).length;
+      const priority =
+        state === statuses[3]
+          ? 0
+          : state === statuses[2]
+            ? 1
+            : last?.mark === "계산 실수"
+              ? 2
+              : 3;
+      const reason = priority === 2 ? "계산 실수" : state;
+      return { id, state, priority, attempts, reason };
+    })
+    .filter((x) => x.state !== statuses[0])
+    .sort((a, b) => a.priority - b.priority || a.attempts - b.attempts);
+}
+export function next(s: Student, c: Config) {
+  if (s.step !== 3 || s.log.slice(ids.length).length >= c.max) return;
+  const target = needs(s, c).find((x) => x.attempts < 2);
+  if (target) return bank[target.id][target.attempts];
 }
 export function assign(room: Room) {
   if (room.phase !== 4 || room.assigned) return;
   room.assigned = true;
   for (const s of room.students) {
-    s.target =
-      room.config.required.find(
-        (id) => status(s.log, id, room.config.min, true) === statuses[3],
-      ) ??
-      room.config.required.find(
-        (id) => status(s.log, id, room.config.min, true) !== statuses[0],
-      ) ??
-      room.config.required.at(-1);
+    const target = needs(s, room.config)[0];
+    s.target = target?.id ?? room.config.required.at(-1);
+    s.targetReason =
+      s.step !== 3
+        ? "수업 미제출 · 기본 연습"
+        : (target?.reason ?? "필수 항목 충족 · 복습");
   }
+}
+export function learningState(room: Room, s: Student, id: Id, after = false) {
+  const check =
+    after && s.target === id && s.retest?.id === id ? s.retest : undefined;
+  if (!check) return status(s.log, id, room.config.min, room.phase === 4);
+  const updated = status([...s.log, check], id, room.config.min);
+  // An inconclusive independent check cannot confirm a previous success.
+  return updated === statuses[0] && check.mark !== "근거 있음"
+    ? statuses[1]
+    : updated;
 }
 export function summary(room: Room, after = false) {
   const submitted = room.students.filter((s) => s.step === 3);
-  const history = (s: Student) =>
-    after && s.retest ? [...s.log, s.retest] : s.log;
-  const state = (s: Student, id: Id) =>
-    status(history(s), id, room.config.min, room.phase === 4);
+  const state = (s: Student, id: Id) => learningState(room, s, id, after);
   const stats = room.config.required.map((id) => ({
     id,
     counts: statuses.map(
       (label) => submitted.filter((s) => state(s, id) === label).length,
     ),
     suspects: submitted.filter((s) =>
-      [statuses[2], statuses[3]].some(
-        (x) => status(history(s), id, room.config.min) === x,
-      ),
+      [statuses[2], statuses[3]].some((x) => state(s, id) === x),
     ).length,
   }));
   return {

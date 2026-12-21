@@ -17,6 +17,7 @@ export type Mark =
   | "판독 불가";
 export type Evidence = {
   model?: string;
+  quote?: string;
   revision?: number;
   stage?: "예측" | "설명";
   calculation?: import("./calculation.ts").Calculation;
@@ -27,7 +28,7 @@ export type Evidence = {
   correct: boolean | null;
   mark: Mark;
 };
-export const rubricRevision = 2;
+export const rubricRevision = 3;
 export const statuses = [
   "이해 근거 확보",
   "추가 확인 필요",

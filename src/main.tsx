@@ -11,7 +11,10 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/noto-sans-kr";
 import "./style.css";
-import { analyze } from "./LocalAI.tsx";
+import { mock } from "./mock.ts";
+import type { Attempt } from "./attempt.ts";
+import type { Evidence } from "./engine.ts";
+import { analyze, request } from "./LocalAI.tsx";
 import { unit, ids } from "./content.ts";
 import { makeRoom, type Student, type Room } from "./classroom.ts";
 import { Circuit } from "./Circuit.tsx";
@@ -96,7 +99,37 @@ function App() {
     localStorage.setItem(key, JSON.stringify(latest));
     set(latest);
   }
-  const props = { room, s, save, diagnose };
+  async function submitAnswer(input: Attempt) {
+    const {
+      question,
+      answer,
+      reason,
+      context: { stage },
+    } = input;
+    const snapshot = JSON.stringify(s);
+    const model = room.model;
+    const result: Evidence = model
+      ? await request("check", { model, input })
+      : mock.check(question, answer, reason);
+    const latest = read();
+    const current = latest[group],
+      student = current.students[index];
+    if (
+      current.phase !== room.phase ||
+      current.model !== model ||
+      JSON.stringify(current.config) !== JSON.stringify(room.config) ||
+      JSON.stringify(student) !== snapshot
+    )
+      throw Error(
+        "수업이나 답변이 바뀌어 저장하지 않았습니다. 현재 문항을 확인하세요.",
+      );
+    if (stage === "후속") student.log.push(result);
+    else if (stage === "연습") student.practice = result;
+    else student.retest = result;
+    localStorage.setItem(key, JSON.stringify(latest));
+    set(latest);
+  }
+  const props = { room, s, save, diagnose, submitAnswer };
   const observing = s.step === 1 && room.phase >= 1 && room.phase < 4;
   const explaining = s.step === 2 && room.phase >= 2 && room.phase < 4;
   return (

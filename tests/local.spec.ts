@@ -146,3 +146,124 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     server.closeAllConnections();
   }
 });
+
+test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실패 복구", async ({
+  page: p,
+  context,
+}) => {
+  const model = "gemma4:e4b";
+  const messages: {
+    stage: string;
+    concept: string;
+    history: { stage: string; response: string }[];
+    current: { explanation: string };
+  }[] = [];
+  const server = createServer(async (req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/api/tags")
+      return res.end(JSON.stringify({ models: [{ name: model }] }));
+    let body = "";
+    req.setEncoding("utf8");
+    for await (const chunk of req) body += chunk;
+    const sent = JSON.parse(JSON.parse(body).messages[1].content);
+    const send = (obj: unknown) =>
+      res.end(JSON.stringify({ message: { content: JSON.stringify(obj) } }));
+    if (!sent.current)
+      return send(
+        Object.fromEntries(
+          ids.map((id) => [id, { mark: "근거 부족", quote: "", note: "" }]),
+        ),
+      );
+    messages.push(sent);
+    if (messages.length === 3) {
+      res.writeHead(503);
+      return res.end();
+    }
+    return send({
+      mark: "근거 있음",
+      quote: sent.current.explanation || sent.current.reason,
+      note: "새 답변 확인",
+    });
+  });
+  server.listen(11499, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const t = await context.newPage();
+    for (const page of [p, t]) await page.goto("/");
+    t.on("dialog", (d) => d.accept());
+    const click = async (page: typeof p, ...names: string[]) => {
+      await page.bringToFront();
+      for (const name of names)
+        await page.getByRole("button", { name, exact: true }).click();
+    };
+    await click(t, "교사 대시보드", "Ollama 모델 찾기");
+    await t.getByLabel("서술형 진단 모델").selectOption(model);
+    await click(p, "두 배가 된다");
+    await p.getByLabel("예측 이유").fill("찍음");
+    await click(p, "예측 제출");
+    await click(t, "관찰 단계 열기");
+    await click(p, "측정값 기록");
+    for (let i = 0; i < 3; i++)
+      await p.getByRole("slider", { name: "전압" }).press("ArrowRight");
+    await click(p, "측정값 기록", "관찰 기록 제출");
+    await click(t, "설명 단계 열기");
+    await p.bringToFront();
+    await p
+      .getByLabel("설명", { exact: true })
+      .fill(
+        "3V에서 0.5A, 6V에서 1A였다. 저항이 일정하면 전압과 전류는 정비례한다. 저항을 높이면 전류도 커진다.",
+      );
+    await click(p, "설명 제출");
+    await expect(p.getByRole("status")).toContainText("후속 진단");
+    await click(t, "후속 진단 단계 열기");
+    await click(p, "2배", "저항이 커질수록 전류도 커진다", "응답 제출");
+    await expect(p.getByText(/저항이 3배/)).toBeVisible();
+    await click(t, "수업 종료 및 저장", "수업 종료 후 전체 배부");
+    const row = t
+      .locator("table")
+      .first()
+      .locator("tbody tr")
+      .filter({ hasText: "저항과 전류" });
+    await expect(row.locator("td").nth(1)).toContainText("0 → 0명");
+    await click(
+      p,
+      "보충 과제",
+      "2배",
+      "저항이 커질수록 전류가 작아진다",
+      "응답 제출",
+      "새 문제로 확인하기",
+    );
+    await expect(t.getByText(/수업 0명 → 재확인 반영 0명/)).toBeVisible();
+    await expect(row.locator("td").nth(1)).toContainText("0 → 0명");
+    await click(p, "1/4배", "저항이 커질수록 전류가 작아진다");
+    const explanation = "전압이 같으면 저항과 전류는 반비례한다.";
+    await p.getByLabel("추가 설명").fill(explanation);
+    await click(p, "응답 제출");
+    await expect(p.getByRole("alert")).toContainText("503");
+    await expect(p.getByLabel("추가 설명")).toHaveValue(explanation);
+    await expect(t.getByText(/독립 재확인 제출 0/)).toBeVisible();
+    await click(p, "응답 제출");
+    await expect(p.getByText(/보충 지도 필요 → 이해 근거 확보/)).toBeVisible();
+    await expect(row.locator("td").nth(1)).toContainText("0 → 1명");
+    await expect(t.getByText(/수업 0명 → 재확인 반영 1명/)).toBeVisible();
+    await expect(t.getByText(/독립 재확인 제출 1/)).toBeVisible();
+    await p.reload();
+    await expect(p.getByText("이해 근거 확보", { exact: true })).toHaveCount(3);
+    expect(messages.map((m) => m.stage)).toEqual([
+      "후속",
+      "연습",
+      "재확인",
+      "재확인",
+    ]);
+    expect(messages.every((m) => m.concept === "resistance")).toBeTruthy();
+    expect(messages[3].history.map((h) => h.stage)).toEqual([
+      "수업",
+      "후속",
+      "연습",
+    ]);
+    expect(messages[3].current.explanation).toBe(explanation);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+});

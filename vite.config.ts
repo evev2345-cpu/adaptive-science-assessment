@@ -1,3 +1,4 @@
+import { parseAttempt } from "./src/attempt.ts";
 import { defineConfig, type Connect } from "vite";
 import { LocalError, models, ollama, validInput } from "./server/ollama.ts";
 
@@ -23,7 +24,10 @@ const api: Connect.NextHandleFunction = async (req, res) => {
   try {
     if (req.method === "GET" && req.url === "/models")
       return send(200, await models());
-    if (req.method !== "POST" || req.url !== "/diagnose")
+    if (
+      req.method !== "POST" ||
+      (req.url !== "/diagnose" && req.url !== "/check")
+    )
       return send(404, { error: "지원하지 않는 요청입니다." });
     let body = "";
     req.setEncoding("utf8");
@@ -33,6 +37,15 @@ const api: Connect.NextHandleFunction = async (req, res) => {
         return send(413, { error: "입력 크기를 확인하세요." });
     }
     const { model, input } = JSON.parse(body);
+    if (req.url === "/check") {
+      const a = parseAttempt(input);
+      if (typeof model !== "string" || !a)
+        return send(400, { error: "문항과 응답을 확인하세요." });
+      return send(
+        200,
+        await ollama(model).check(a.question, a.answer, a.reason, a.context),
+      );
+    }
     if (typeof model !== "string" || !validInput(input))
       return send(400, { error: "예측과 설명, 측정값을 확인하세요." });
     send(200, await ollama(model).diagnose(input));

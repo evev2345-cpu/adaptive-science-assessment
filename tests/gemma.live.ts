@@ -49,3 +49,37 @@ for (const [name, p, expected] of cases) {
     }
   });
 }
+
+test(model + " 실제 요청 · 같은 개념 후속 → 보충 → 재확인", async () => {
+  const provider = ollama(model);
+  const s = structuredClone(students[3]);
+  s.log = await provider.diagnose(s);
+  const { attempt } = await import("../src/attempt.ts");
+  const { bank } = await import("../src/bank.ts");
+  const [q, , practice, retest] = bank.resistance;
+  s.log.push(
+    await provider.check(
+      q,
+      q.wrong,
+      q.trap,
+      attempt(s, q, "후속", q.wrong, q.trap, "").context,
+    ),
+  );
+  s.practice = await provider.check(
+    practice,
+    practice.answer,
+    practice.why,
+    attempt(s, practice, "연습", practice.answer, practice.why, "").context,
+  );
+  const text = "같은 전압에서 저항이 네 배이면 전류는 4분의 1이 된다.";
+  const input = attempt(s, retest, "재확인", retest.answer, retest.why, text);
+  const result = await provider.check(
+    retest,
+    retest.answer,
+    retest.why,
+    input.context,
+  );
+  console.table([s.log.at(-1), s.practice, result]);
+  assert.equal(result.mark, "근거 있음");
+  assert.ok(result.quote && text.includes(result.quote));
+});

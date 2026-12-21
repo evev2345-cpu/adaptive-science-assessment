@@ -670,3 +670,8 @@ select {
 .class-review button {
   margin-top: 0;
 }
+.changed {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

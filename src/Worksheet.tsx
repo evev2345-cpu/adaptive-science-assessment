@@ -1,5 +1,5 @@
 import { useTask, type Diagnose } from "./LocalAI.tsx";
-import { mock } from "./mock.ts";
+import { attempt, type Attempt, type Stage } from "./attempt.ts";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import {
   phases,
+  learningState,
   next,
   submitStage,
   ready,
@@ -24,9 +25,10 @@ import {
   explainTask,
 } from "./content.ts";
 import { bank, type Question } from "./bank.ts";
-import { status, type Evidence } from "./engine.ts";
+
 export type Props = {
   diagnose: Diagnose;
+  submitAnswer: (input: Attempt) => Promise<void>;
   s: Student;
   room: Room;
   save: () => void;
@@ -55,28 +57,58 @@ function Choices({
     </div>
   );
 }
-function Quiz({ q, done }: { q: Question; done: (e: Evidence) => void }) {
+function Quiz({
+  q,
+  stage,
+  s,
+  room,
+  submitAnswer,
+}: Pick<Props, "s" | "room" | "submitAnswer"> & { q: Question; stage: Stage }) {
+  const { run, busy, error } = useTask();
+  const [explanation, setExplanation] = useState("");
   const [a, A] = useState(""),
     [r, R] = useState("");
   const order = (x: string, y: string) =>
     [x, y].sort((a, b) => a.localeCompare(b, "ko")).concat("모르겠다");
   return (
     <>
-      <h3>{q.text}</h3>
-      <Choices items={order(q.answer, q.wrong)} value={a} onChange={A} />
-      <h4>그렇게 생각한 이유는 무엇인가요?</h4>
-      <Choices items={order(q.why, q.trap)} value={r} onChange={R} />
-      <button
-        className="primary wide"
-        disabled={!a || !r}
-        onClick={() => done(mock.check(q, a, r))}
-      >
-        응답 제출 <ArrowRight />
-      </button>
+      <fieldset disabled={busy}>
+        <h3>{q.text}</h3>
+        <Choices items={order(q.answer, q.wrong)} value={a} onChange={A} />
+        <h4>그렇게 생각한 이유는 무엇인가요?</h4>
+        <Choices items={order(q.why, q.trap)} value={r} onChange={R} />
+        {room.model && (
+          <>
+            <h4>내 설명 (선택)</h4>
+            <textarea
+              aria-label="추가 설명"
+              placeholder="선택한 이유를 내 말로 설명해 보세요."
+              value={explanation}
+              maxLength={500}
+              onChange={(e) => setExplanation(e.target.value)}
+            />
+            <small>
+              이 개념의 이전 응답과 함께 {room.model}에서 분석합니다.
+            </small>
+          </>
+        )}
+        <button
+          className="primary wide"
+          disabled={!a || !r || busy}
+          onClick={() =>
+            run(() => submitAnswer(attempt(s, q, stage, a, r, explanation)))
+          }
+        >
+          {busy ? "처리 중…" : "응답 제출"} <ArrowRight />
+        </button>
+      </fieldset>
+      {error && (
+        <p role="alert">{error} 답안은 제출되지 않았습니다. 다시 시도하세요.</p>
+      )}
     </>
   );
 }
-export function Homework({ s, room, save }: Props) {
+export function Homework({ s, room, save, submitAnswer }: Props) {
   const id = s.target;
   if (!room.assigned || !id)
     return (
@@ -99,11 +131,25 @@ export function Homework({ s, room, save }: Props) {
               : "보충 연습"}
       </h2>
       {s.retest ? (
-        <p>응답이 저장되었습니다. 연습과 재확인 결과는 선생님이 검토합니다.</p>
+        <>
+          <p>
+            응답이 저장되었습니다. 연습과 재확인 결과는 선생님이 검토합니다.
+          </p>
+          <p className="notice">
+            {s.step === 3 ? "수업 → 재확인" : "연습 후 재확인"} ·{" "}
+            {s.step === 3 && learningState(room, s, id) + " → "}
+            {learningState(room, s, id, true)}
+          </p>
+          <p>
+            {s.retest.model ?? "규칙 채점"} · {s.retest.mark}
+          </p>
+          {s.retest.note && <p>{s.retest.note}</p>}
+        </>
       ) : s.practice && !s.reviewed ? (
         <>
           <h3>{s.practice.prompt}</h3>
           <p>나의 응답 · {s.practice.response}</p>
+          {s.practice.note && <p>{s.practice.note}</p>}
           <p className="notice">
             정답 · {bank[id][2].answer}
             <br />
@@ -130,18 +176,17 @@ export function Homework({ s, room, save }: Props) {
           <Quiz
             key={index}
             q={bank[id][index]}
-            done={(e) => {
-              if (s.practice) s.retest = e;
-              else s.practice = e;
-              save();
-            }}
+            stage={s.practice ? "재확인" : "연습"}
+            s={s}
+            room={room}
+            submitAnswer={submitAnswer}
           />
         </>
       )}
     </section>
   );
 }
-export function Worksheet({ s, room, save, diagnose }: Props) {
+export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
   const k = s.step,
     q = room.phase === 3 ? next(s, room.config) : undefined,
     closed = room.phase === 4;
@@ -210,7 +255,7 @@ export function Worksheet({ s, room, save, diagnose }: Props) {
               {room.config.required.map((id) => (
                 <p className="row" key={id}>
                   {concepts[id].label}
-                  <b>{status(s.log, id, room.config.min, closed)}</b>
+                  <b>{learningState(room, s, id, true)}</b>
                 </p>
               ))}
             </>
@@ -224,10 +269,10 @@ export function Worksheet({ s, room, save, diagnose }: Props) {
           <Quiz
             key={q.text}
             q={q}
-            done={(e) => {
-              s.log.push(e);
-              save();
-            }}
+            stage="후속"
+            s={s}
+            room={room}
+            submitAnswer={submitAnswer}
           />
         </>
       ) : (

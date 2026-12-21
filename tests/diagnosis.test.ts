@@ -277,3 +277,41 @@ test("실제 문장을 인용해도 고정한 저항과 전압 변화는 저항 
   assert.equal(get(log, "resistance").mark, "근거 부족");
   assert.equal(get(log, "voltage").mark, "정성적 근거");
 });
+
+// These are constructed model proposals from the read-only review, not
+// transcripts of previous live Gemma sessions.
+test("모의 모델의 과대 판정 · 단위 접두사와 전류 환산을 검증", () => {
+  for (const [text, expected] of [
+    ["새 회로에서 12V/4Ω=3mA", "계산 실수"],
+    ["12 V ÷ 4 Ω = 3 밀리암페어", "계산 실수"],
+    ["12V/4Ω=3A", "근거 있음"],
+    ["12V/4Ω=3000 mA", "근거 있음"],
+    ["12V/4Ω=3000000 µA", "근거 있음"],
+    ["12V/4Ω=3MA", "계산 실수"],
+    ["12V/4Ω=3V", "계산 실수"],
+  ]) {
+    const e = get(diagnose(answer(text), { apply: candidate(text) }), "apply");
+    assert.equal(e.mark, expected, text);
+    assert.ok(e.response.endsWith(text.split("=")[1].trim()), text);
+    assert.equal(e.correct, expected === "근거 있음");
+  }
+});
+test("모의 모델의 과대 판정 · 측정 쌍 바깥에 있는 부정 표현도 확인", () => {
+  const pair = "3V에서 0.5A와 6V에서 1A";
+  for (const text of [
+    pair + "는 잘못된 값이다.",
+    pair + "는 맞지 않는다.",
+    "틀린 기록은 " + pair + "다.",
+    pair + "가 아니다.",
+  ]) {
+    const log = diagnose(answer(text), { data: candidate(pair) });
+    assert.equal(get(log, "data").mark, "근거 부족", text);
+    assert.equal(get(log, "data").response, "");
+  }
+  for (const text of [
+    pair + "였다. 처음 예상은 틀렸다.",
+    "3V에서 500mA, 6V에서 1A",
+  ]) {
+    assert.equal(get(diagnose(answer(text)), "data").mark, "근거 있음", text);
+  }
+});

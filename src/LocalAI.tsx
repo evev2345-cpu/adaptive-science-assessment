@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Room, Student } from "./classroom.ts";
 import { ids, concepts, predictions } from "./content.ts";
 import { rubricRevision, type Evidence, type Poe } from "./engine.ts";
-async function request(path: string, body?: object) {
+export async function request(path: string, body?: object) {
   const res = await fetch("/api/local/" + path, {
     method: body ? "POST" : "GET",
     headers: { "X-Science-Lab": "1", "Content-Type": "application/json" },
@@ -149,7 +149,9 @@ export function LocalSettings({
         {room.model
           ? "새 설명을 제출하면 이 PC의 Ollama로 예측과 설명, 측정값을 보냅니다. 기존 답안은 아래 응답 이력에서 개별 재진단할 수 있습니다."
           : "Ollama를 실행하고 모델을 찾은 뒤 선택하세요. 선택 전에는 테스트용 규칙으로 진단합니다."}{" "}
-        선택형 후속 문항과 과제는 규칙으로 채점합니다.
+        {room.model
+          ? "후속·보충 응답은 같은 개념의 이력과 함께 분석합니다. 정답 여부는 문항 은행으로 확인합니다."
+          : "선택형 문항은 답과 이유를 규칙으로 채점합니다."}
       </p>
       {room.model && <Sample key={room.model} model={room.model} />}
     </section>

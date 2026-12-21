@@ -16,6 +16,14 @@ type Finding = Pick<
 const matches = (actual: number, expected: number) =>
   Math.abs(actual - expected) < 1e-9 || actual === Number(expected.toFixed(3));
 
+// Case matters for SI prefixes. Never silently drop an unfamiliar suffix.
+export function inAmps(value: number, unit = "A") {
+  if (["A", "a", "암페어"].includes(unit)) return value;
+  if (["mA", "ma", "밀리암페어"].includes(unit)) return value / 1000;
+  if (["µA", "μA", "uA", "마이크로암페어"].includes(unit)) return value / 1e6;
+  return NaN;
+}
+
 // Only evaluate explicit divisions. A bare denominator is not evidence that
 // the student intentionally chose a different resistance.
 export function application(p: Poe): Finding | undefined {
@@ -25,14 +33,16 @@ export function application(p: Poe): Finding | undefined {
   );
   const arithmetic = [
     ...text.matchAll(
-      /(?<![\d.\-])(\d+(?:\.\d+)?)\s*(?:V|볼트)?\s*[÷/]\s*(\d+(?:\.\d+)?)\s*(?:Ω|옴)?\s*=\s*(-?\d+(?:\.\d+)?)(?:\s*(?:A|암페어))?/gi,
+      /(?<![\d.\-])(\d+(?:\.\d+)?)\s*(?:V|볼트)?\s*[÷/]\s*(\d+(?:\.\d+)?)\s*(?:Ω|옴)?\s*=\s*(-?\d+(?:\.\d+)?)(?:\s*([a-zµμ]+|마이크로암페어|밀리암페어|암페어|옴|볼트|Ω))?/gi,
     ),
   ];
   if (!arithmetic.length) {
     // An explicit V, R and I triplet can show transfer without a written
     // division. Ignore ambiguous statements with multiple possible pairings.
     const units = [
-      ...text.matchAll(/(?<![.\d-])(\d+(?:\.\d+)?)\s*(V|볼트|Ω|옴|A|암페어)/gi),
+      ...text.matchAll(
+        /(?<![.\d-])(\d+(?:\.\d+)?)\s*(V|볼트|Ω|옴|[µμum]?A|마이크로암페어|밀리암페어|암페어)/gi,
+      ),
     ];
     const volt = units.find((u) => /V|볼트/i.test(u[2]));
     const ohm = units.find((u) => /Ω|옴/i.test(u[2]));
@@ -59,7 +69,7 @@ export function application(p: Poe): Finding | undefined {
         !recorded &&
         distinct &&
         !/[.!?。](?!\d)/.test(response) &&
-        matches(+amp[1], amps(v, r))
+        matches(inAmps(+amp[1], amp[2]), amps(v, r))
       )
         return {
           response,
@@ -95,7 +105,7 @@ export function application(p: Poe): Finding | undefined {
     return {
       expression: m[0],
       expected,
-      correct: expected !== null && matches(+m[3], expected),
+      correct: expected !== null && matches(inAmps(+m[3], m[4]), expected),
       context: p.rows.some((row) => row.v === v && row.r === r)
         ? "recorded"
         : explicit
@@ -122,7 +132,7 @@ export function application(p: Poe): Finding | undefined {
       const result =
         c.expected === null
           ? "0으로 나눌 수 없습니다"
-          : `${m[1]}/${m[2]} = ${Number(c.expected.toFixed(6))}${c.correct ? " (계산 일치)" : " (계산 불일치)"}`;
+          : `${m[1]}/${m[2]} = ${Number(c.expected.toFixed(6))} A${c.correct ? " (계산 일치)" : " (계산 불일치 · 단위 확인)"}`;
       return result + ". " + context + ".";
     }),
     transfer

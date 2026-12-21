@@ -2,6 +2,7 @@ import { LocalSettings, Review } from "./LocalAI.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
   summary,
+  learningState,
   phases,
   assign,
   stageProgress,
@@ -109,7 +110,7 @@ export function Teacher({
     closed = phase === 4;
   const a = summary(room),
     after = summary(room, true);
-  const common = a.stats.filter((x) => x.suspects >= 2);
+  const common = after.stats.filter((x) => x.suspects >= 2);
   const suggestion =
     common.map((x) => concepts[x.id].rule).join(" ") ||
     "두 측정값을 비교할 때 무엇을 일정하게 유지했는지 함께 이야기해 보세요.";
@@ -208,7 +209,7 @@ export function Teacher({
             "추가 확인 · 판독 불가",
             a.submitted
               ? Math.round(
-                  (a.pending * 100) / a.submitted / c.required.length,
+                  (after.pending * 100) / a.submitted / c.required.length,
                 ) + "%"
               : "—",
           ],
@@ -222,8 +223,10 @@ export function Teacher({
       <section>
         <h2>개념별 이해 현황</h2>
         <p>
-          제출자 기준 · 추가 확인 비율은 제출된 필수 항목 전체를 기준으로
-          계산합니다.
+          수업 제출자 기준 ·{" "}
+          {room.assigned
+            ? "수업 종료 시점 → 독립 재확인 반영 후입니다. 연습 답안은 제외합니다."
+            : "추가 확인 비율은 제출한 필수 항목 전체를 기준으로 계산합니다."}
         </p>
         <div className="scroll">
           <table>
@@ -236,24 +239,32 @@ export function Teacher({
               </tr>
             </thead>
             <tbody>
-              {a.stats.map((x) => (
+              {after.stats.map((x, row) => (
                 <tr key={x.id}>
                   <td>{concepts[x.id].label}</td>
-                  {x.counts.map((v, i) => (
-                    <td key={i}>
-                      {i === 0 ? (
-                        <b>
-                          {v}명 (
-                          {a.submitted
-                            ? Math.round((v / a.submitted) * 100)
-                            : 0}
-                          %)
-                        </b>
-                      ) : (
-                        v
-                      )}
-                    </td>
-                  ))}
+                  {x.counts.map((v, i) => {
+                    const before = a.stats[row].counts[i];
+                    return (
+                      <td key={i}>
+                        {room.assigned && <span>{before} → </span>}
+                        <strong
+                          className={before !== v ? "changed" : undefined}
+                        >
+                          {v}명
+                        </strong>
+                        {i === 0 && (
+                          <small>
+                            {" "}
+                            (
+                            {a.submitted
+                              ? Math.round((v / a.submitted) * 100)
+                              : 0}
+                            %)
+                          </small>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
@@ -419,6 +430,18 @@ export function Teacher({
               {s.step === 3 && " · " + (s.log[0]?.model ?? "Mock AI")}
               {s.target && " / 과제 " + concepts[s.target].label}
             </summary>
+            {s.target && (
+              <p>
+                배정 사유 · {s.targetReason ?? concepts[s.target].label}{" "}
+                {s.step === 3 && (
+                  <>
+                    {" "}
+                    · {learningState(room, s, s.target)} →{" "}
+                    {learningState(room, s, s.target, true)}
+                  </>
+                )}
+              </p>
+            )}
             {s.step > 0 && (
               <p>
                 예측 · {s.choice} — {s.reason}
@@ -449,7 +472,19 @@ export function Teacher({
                       : e.correct
                         ? "정답 · "
                         : "오답 · "}
-                    {e.mark}
+                    {e.mark} · {e.model ?? "규칙 채점"}
+                    {e.quote && (
+                      <>
+                        <br />
+                        근거 · “{e.quote}”
+                      </>
+                    )}
+                    {e.note && (
+                      <>
+                        <br />
+                        {e.note}
+                      </>
+                    )}
                   </p>
                 ),
             )}

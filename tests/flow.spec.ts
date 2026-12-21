@@ -126,3 +126,59 @@ test("교사 전환 취소와 늦은 학생의 예측 보호", async ({ page }) 
   await expect(page.getByRole("slider")).toHaveCount(0);
   await expect(page.getByLabel("예측 이유")).toHaveValue("");
 });
+test("Mock · 후속 한도가 0일 때 저항 보충 후 개념별 표와 전체 수 동시 갱신", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const click = async (...names: string[]) => {
+    for (const name of names)
+      await page.getByRole("button", { name, exact: true }).click();
+  };
+  page.on("dialog", (d) => d.accept());
+  await click("교사 대시보드");
+  await page.getByText("활동별 진단 설정").click();
+  await page.locator("fieldset select").last().selectOption("0");
+  await click(
+    "관찰 단계 열기",
+    "설명 단계 열기",
+    "후속 진단 단계 열기",
+    "수업 활동",
+    "두 배가 된다",
+  );
+  await page
+    .getByLabel("예측 이유")
+    .fill("저항이 일정하면 전압과 전류는 정비례한다.");
+  await click("예측 제출", "측정값 기록");
+  for (let i = 0; i < 3; i++)
+    await page.getByRole("slider", { name: "전압" }).press("ArrowRight");
+  await click("측정값 기록", "관찰 기록 제출");
+  await page
+    .getByLabel("설명", { exact: true })
+    .fill("3V에서 0.5A, 6V에서 1A였다. 저항이 증가하면 전류도 증가한다.");
+  await click(
+    "설명 제출",
+    "교사 대시보드",
+    "수업 종료 및 저장",
+    "수업 종료 후 전체 배부",
+    "보충 과제",
+  );
+  const why = "저항이 커질수록 전류가 작아진다";
+  await click(
+    "2배",
+    why,
+    "응답 제출",
+    "새 문제로 확인하기",
+    "1/4배",
+    why,
+    "응답 제출",
+    "교사 대시보드",
+  );
+  const row = page
+    .locator("table")
+    .first()
+    .locator("tbody tr")
+    .filter({ hasText: "저항과 전류" });
+  await expect(row.locator("td").nth(1)).toContainText("0 → 1명");
+  await expect(row.locator("td").nth(2)).toContainText("1 → 0명");
+  await expect(page.getByText(/수업 0명 → 재확인 반영 1명/)).toBeVisible();
+});

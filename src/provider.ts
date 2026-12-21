@@ -12,5 +12,6 @@ export interface AIProvider<Async extends boolean = true> {
     question: Question,
     result: string,
     reason: string,
+    context?: import("./attempt.ts").Context,
   ): Async extends true ? Promise<Evidence> : Evidence;
 }

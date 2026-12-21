@@ -1,11 +1,13 @@
+import { inAmps } from "./calculation.ts";
 import { amps, type Poe } from "./engine.ts";
 
 // Compare only pairs actually mentioned by the student. The table alone is
 // never an explanation. Keep the original offsets, including decimal points.
+
 export function observations({ rows, explain }: Poe) {
   const readings = [
     ...explain.matchAll(
-      /(?<![\d.-])(\d+(?:\.\d+)?)\s*(V|볼트|Ω|옴)[^\d.!?\n-]{0,16}(?:→|->)?\s*(\d+(?:\.\d+)?)\s*(?:A|암페어)/gi,
+      /(?<![\d.-])(\d+(?:\.\d+)?)\s*(V|볼트|Ω|옴)[^\d.!?\n-]{0,16}(?:→|->)?\s*(\d+(?:\.\d+)?)\s*([µμum]?A|마이크로암페어|밀리암페어|암페어)/gi,
     ),
   ];
   const points = readings.map((match) => {
@@ -13,7 +15,7 @@ export function observations({ rows, explain }: Poe) {
     const row = rows.find(
       (p) =>
         p[axis] === +match[1] &&
-        Number(amps(p.v, p.r).toFixed(3)) === +match[3],
+        Number(amps(p.v, p.r).toFixed(3)) === inAmps(+match[3], match[4]),
     );
     return { match, row, axis } as const;
   });
@@ -35,7 +37,21 @@ export function observations({ rows, explain }: Poe) {
           a.match.index,
           b.match.index + b.match[0].length,
         );
-        if (/모르|아니|않|틀렸|잘못/.test(quote)) continue;
+        // A denial may precede the first number or follow the last one.
+        const left =
+          explain
+            .slice(0, a.match.index)
+            .split(/[!?。\n]|\.(?!\d)/)
+            .at(-1) ?? "";
+        const right = explain
+          .slice(b.match.index + b.match[0].length)
+          .split(/[!?。\n]|\.(?!\d)/)[0];
+        if (
+          /모르|아니|아님|않|틀리|틀린|틀렸|잘못|오류|거짓|부정확|맞지\s*않/.test(
+            left + quote + right,
+          )
+        )
+          continue;
         return { axis: a.axis, quote, invalid };
       }
   }
