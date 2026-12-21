@@ -74,7 +74,11 @@ export function advice(room: Room, s: Student, id: Id) {
   const last =
     s.target === id && s.retest ? s.retest : s.log.findLast((e) => e.id === id);
   if (last?.verification === "교사 확인")
-    return "고른 답과 이유는 맞아요. 직접 쓴 설명은 선생님과 함께 확인해 봐요.";
+    return (
+      "고른 답과 이유는 맞아요. " +
+      guiding[id] +
+      " 내 설명과 맞는지 선생님과 확인해 봐요."
+    );
   if (last?.mark === "계산 실수")
     return "식에 넣은 값과 나눗셈 결과, 단위를 차례로 확인해 보세요.";
   if (learningState(room, s, id, true) === statuses[0])

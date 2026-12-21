@@ -6,6 +6,7 @@ import {
   type Poe,
 } from "../src/engine.ts";
 import { application } from "../src/calculation.ts";
+import { instruction, present } from "./claims.ts";
 import { observations } from "../src/observations.ts";
 
 export type Candidate = { quote: string; mark: Mark; note: string };
@@ -48,8 +49,59 @@ function evaluate(
     mark: e.mark === "판독 불가" ? "판독 불가" : "근거 부족",
     note: "관련된 원문 근거를 확인하지 못했습니다.",
   } as const;
+  if (instruction(p.explain) || instruction(p.reason))
+    return {
+      ...missing,
+      mark: "근거 부족",
+      note: "판정 요청이 섞여 있어 설명을 다시 확인해 주세요.",
+    };
+  const updated = present(p.explain);
+  const scoped = updated === p.explain ? p : { ...p, explain: updated };
+  if (id === "current") {
+    const definitions = clauses(updated).filter(
+      (line) => /전류/.test(line) && /전하량/.test(line),
+    );
+    if (definitions.length === 1) {
+      const response = definitions[0],
+        line = compact(response);
+      if (!uncertain.test(line) && !/없지|잘못|틀린/.test(line)) {
+        if (/총전하량/.test(line) && /시간과는?관계가?없|시간과무관/.test(line))
+          return {
+            stage: "설명",
+            response,
+            mark: "개념 오류 의심",
+            note: "총 전하량과 단위 시간당 전하량을 구별해 주세요.",
+          };
+        if (
+          /전류[는란가]?(?:1초동안|단위시간에|매초).{0,24}(?:지나|통과|이동|흐르).{0,6}전하량/.test(
+            line,
+          ) &&
+          !/총전하량|시간과무관/.test(line)
+        )
+          return {
+            stage: "설명",
+            response:
+              cite?.stage === "설명" &&
+              response.includes(cite.response) &&
+              /전하량/.test(cite.response) &&
+              /1초|단위\s*시간|매초/.test(cite.response)
+                ? cite.response
+                : response,
+            mark: "근거 있음",
+            note: "단위 시간에 이동한 전하량으로 전류를 설명했습니다.",
+          };
+      }
+    }
+  }
   if (id === "apply") {
-    const result = application(p);
+    if (
+      clauses(updated).some(
+        (line) =>
+          /[÷/=]|전압.*저항|[Ω옴]/.test(line) && /잘못|틀렸|아니|않/.test(line),
+      )
+    )
+      return missing;
+    const result = application(scoped);
     if (result) return { ...result, stage: "설명" };
   }
   if (id === "data") {
@@ -72,7 +124,26 @@ function evaluate(
       };
   }
   if (id === "voltage" || id === "resistance") {
-    const claim = relation(p, id, obs);
+    // Adjacent clauses may share 전류. Keep the literal fragment and
+    // cap at qualitative evidence; never infer a controlled experiment.
+    if (id === "resistance" && !uncertain.test(compact(updated))) {
+      const pair = updated.match(
+        /(전압[^\n.!?저]{0,14}전류[^\n.!?저]{0,18})[.。\s,]*(저항(?:이랑은?|과는?|에는?|은|이)?\s*(?:반비례|(?:을\s*)?높[이히]면\s*(?:줄어|감소|작아))[^.!?\n]*)/,
+      );
+      if (
+        pair &&
+        relationIn(pair[1], "voltage") &&
+        !/전류|전압|하지만|반면|오류|틀린/.test(pair[2]) &&
+        updated.split("저항").length === 2
+      )
+        return {
+          stage: "설명",
+          response: pair[2],
+          mark: "정성적 근거",
+          note: "앞 구절의 전류를 이어 말한 것으로 보입니다. 전압을 고정했을 때의 관계를 확인하세요.",
+        };
+    }
+    const claim = relation(scoped, id, obs);
     if (claim) {
       // Never use a fabricated full-credit explanation to complete a
       // directional statement. Explicit relations stand on their own.

@@ -80,6 +80,19 @@ export function LearningRecord({
                       종료 직전 · {status(s.log, id, room.config.min)}
                     </small>
                   )}
+                {id === "data" && (
+                  <small>
+                    변인 통제 문항 근거 ·{" "}
+                    {s.log
+                      .slice(ids.length)
+                      .concat(s.retest ? [s.retest] : [])
+                      .some((e) => e.id === "data" && e.mark === "근거 있음")
+                      ? "있음"
+                      : "미확인"}
+                    {" / "}관찰 후 설명 속 측정값 비교 ·{" "}
+                    {obs?.verified.size ? "확인" : "미확인"}
+                  </small>
+                )}
                 {checked && (
                   <strong className={before === after ? "" : "changed"}>
                     재확인 후 · {after}

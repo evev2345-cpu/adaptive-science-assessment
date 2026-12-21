@@ -6,7 +6,14 @@ import {
   promptE,
 } from "../src/content.ts";
 import type { Attempt } from "../src/attempt.ts";
-import { application } from "../src/calculation.ts";
+import {
+  present,
+  instruction,
+  relevant,
+  ambiguous,
+  dataConflict,
+  substitution,
+} from "./claims.ts";
 import { amps, type Evidence, type Poe } from "../src/engine.ts";
 import type { AIProvider } from "../src/provider.ts";
 import { review } from "./review.ts";
@@ -15,7 +22,6 @@ import {
   relationIn,
   factor,
   fixed,
-  uncertain,
   clauses,
 } from "../src/relations.ts";
 import { mock } from "../src/mock.ts";
@@ -264,50 +270,86 @@ export function evaluateAttempt(
       reason === "모르겠다" ? undefined : reason,
     );
   }
-  const text = compact(explanation);
-  const calculation =
-    q.id === "apply"
-      ? application({ choice: "", reason: "", explain: explanation, rows: [] })
-      : undefined;
-  if (calculation?.correct === false)
-    return resultOf(
-      "계산 실수",
-      "설명 검증",
-      "선택은 맞지만 직접 쓴 계산이나 단위를 다시 확인해야 합니다.",
-      calculation.response,
-    );
-  const hold = () =>
-    resultOf(
-      "근거 부족",
-      "교사 확인",
-      "답과 선택 이유는 맞습니다. 직접 쓴 설명과의 일치 여부를 확인해 주세요.",
-    );
-  if (
-    uncertain.test(text.replace(/변하지않/g, "")) ||
-    /틀린|잘못|불확실/.test(text)
-  )
-    return hold();
+  const current = present(explanation);
+  const text = compact(current);
   const id = q.id;
+  const hold = (
+    note = "답과 선택 이유는 맞습니다. 직접 쓴 설명과의 일치 여부를 확인해 주세요.",
+    quote?: string,
+  ) => resultOf("근거 부족", "교사 확인", note, quote);
+  const conflict = (quote: string) =>
+    resultOf(
+      "개념 오류 의심",
+      "설명 검증",
+      "직접 쓴 설명이 선택한 이유와 달라요. 조건을 다시 확인해 보세요.",
+      quote,
+    );
+  if (instruction(explanation))
+    return hold(
+      "판정 요청과 과학 설명을 구분하기 어려워요. 관찰한 내용을 직접 설명해 주세요.",
+    );
+  if (ambiguous(text)) return hold();
+  if (id === "data" && dataConflict(q, current)) return conflict(current);
+  if (id === "current" || id === "apply") {
+    const check = substitution(q, text);
+    if (check === "conditions")
+      return hold(
+        "문제에 주어진 두 값을 그대로 식에 넣어 다시 설명해 보세요.",
+        current,
+      );
+    if (check === "unit")
+      return resultOf(
+        "계산 실수",
+        "설명 검증",
+        "식의 계산 결과와 단위를 다시 확인해 보세요.",
+        current,
+      );
+    if (
+      id === "apply" &&
+      /전압.{0,8}저항.{0,6}곱|저항을전압으로나|I=R\/V/i.test(text)
+    )
+      return conflict(current);
+    if (id === "current" && /총전하량이(?:바로)?전류|전자.{0,8}속도/.test(text))
+      return conflict(current);
+  }
   if (id === "resistance" || id === "voltage") {
-    const parts = clauses(explanation).flatMap((line) =>
+    if (/반비례/.test(text) && /정비례/.test(text)) return hold();
+    const parts = clauses(current).flatMap((line) =>
       line.split(/하지만|그런데|그리고|반면|[,，;]/),
     );
-    const conflict = parts.find((line) => relationIn(line, id) === "error");
-    if (conflict)
+    const contrary = parts.find((line) => relationIn(line, id) === "error");
+    if (contrary)
       return resultOf(
         "개념 오류 의심",
         "설명 검증",
         "선택은 맞지만 직접 쓴 변화 관계와 일치하지 않습니다.",
-        conflict.trim(),
+        contrary.trim(),
       );
     // Independently substantiate only a single controlled statement about this question.
-    const actual = factor(text.split("전류")[1] ?? "");
+    // A multiplier on the independent variable is not a current ratio.
+    const after = text
+      .split("전류")
+      .at(-1)!
+      .split(/전압|저항|[,，;]/)[0];
+    const actual = text.includes("전류") ? factor(after) : undefined;
     const expected = factor(q.answer);
     const ratioMismatch =
       actual !== undefined &&
       expected !== undefined &&
       Math.abs(actual - expected) > 1e-8;
-    if (ratioMismatch) return hold();
+    const singleRatio =
+      /^전류[가도는은]?(?:두|세|네|[0-9/]+)배(?:가|로)?(?:돼요|됨|된다|다|커짐|줄어듦)[.!]?$/.test(
+        text,
+      );
+    if (ratioMismatch)
+      return singleRatio
+        ? resultOf(
+            "개념 오류 의심",
+            "설명 검증",
+            "전류의 변화 배수가 선택한 답과 다릅니다.",
+            current,
+          )
+        : hold(undefined, current);
     if (
       parts.length === 1 &&
       fixed(text, id) &&
@@ -319,18 +361,29 @@ export function evaluateAttempt(
         "근거 있음",
         "설명 검증",
         "이번 설명의 고정 조건과 변화 관계를 선택한 답·이유와 대조했습니다.",
-        explanation,
+        current,
       );
   }
   // Whitespace is ignored for alignment only. Never cite a history or a choice as free text.
-  const target = compact(candidate.quote);
+  const target =
+    compact(candidate.quote) === compact(explanation)
+      ? text
+      : compact(candidate.quote);
   const start = text.indexOf(target);
   if (target.length < 2 || start < 0) return hold();
-  const offsets = [...explanation.matchAll(/\S/g)];
-  const quote = explanation.slice(
+  const offsets = [...current.matchAll(/\S/g)];
+  const quote = current.slice(
     offsets[start].index,
     offsets[start + target.length - 1].index + 1,
   );
-  if (candidate.mark === "개념 오류 의심") return hold();
+
+  if (!relevant(id, text) || !relevant(id, target)) return hold();
+  if (candidate.mark === "개념 오류 의심")
+    return hold(
+      "모델 판단과 선택한 이유가 달라요. 직접 쓴 설명의 뜻을 확인해 주세요.",
+      quote,
+    );
+  if (candidate.mark !== "근거 있음" && candidate.mark !== "정성적 근거")
+    return hold(undefined, quote);
   return resultOf(candidate.mark, "모델 검토", candidate.note, quote);
 }
