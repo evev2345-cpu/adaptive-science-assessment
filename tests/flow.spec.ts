@@ -44,7 +44,7 @@ test("학생 → 별도 교사 탭 → 수업 종료 → 과제", async ({ page:
     .getByLabel("설명", { exact: true })
     .fill("3V에서 0.5A, 6V에서 1A였다");
   await click("설명 제출");
-  await expect(p.getByRole("status")).toContainText("후속 진단");
+  await expect(p.getByRole("status")).toContainText("추가 문제 단계");
   await expect(p.getByText("응답 제출")).toHaveCount(0);
   await open("후속 진단");
   await expect(t.locator(".metrics")).toContainText("1명");
@@ -54,9 +54,11 @@ test("학생 → 별도 교사 탭 → 수업 종료 → 과제", async ({ page:
   await click("절반");
   await click("저항이 커질수록 전류가 작아진다");
   await click("응답 제출");
-  await expect(p.getByText("이해 근거 확보", { exact: true })).toHaveCount(3);
+  await expect(
+    p.getByText("답에서 이해한 점이 잘 드러났어요", { exact: true }),
+  ).toHaveCount(3);
   await p.reload();
-  await expect(p.getByText("활동을 마쳤습니다.")).toBeVisible();
+  await expect(p.getByText("오늘의 활동을 마쳤어요.")).toBeVisible();
   await t.bringToFront();
   await t.getByText("수업 종료 및 저장").click();
   await t.getByText("수업 종료 후 전체 배부").click();
@@ -104,7 +106,9 @@ test("진행 제한과 피드백 검토 및 미제출 종료", async ({ page }) 
   page.on("dialog", (d) => d.accept());
   await click("수업 종료 및 저장");
   await click("수업 활동");
-  await expect(page.getByText("미제출 상태로 저장되었습니다.")).toBeVisible();
+  await expect(
+    page.getByText("설명을 끝까지 제출하지 못해서 수업 결과가 없어요."),
+  ).toBeVisible();
 });
 test("교사 전환 취소와 늦은 학생의 예측 보호", async ({ page }) => {
   await page.goto("/");
@@ -180,5 +184,38 @@ test("Mock · 후속 한도가 0일 때 저항 보충 후 개념별 표와 전�
     .filter({ hasText: "저항과 전류" });
   await expect(row.locator("td").nth(1)).toContainText("0 → 1명");
   await expect(row.locator("td").nth(2)).toContainText("1 → 0명");
+  await expect(page.locator(".metrics")).toContainText("수업 대비 +1명");
+  await expect(row).toContainText("도달 +1명");
   await expect(page.getByText(/수업 0명 → 재확인 반영 1명/)).toBeVisible();
+});
+
+test("교사 요약 · 제출자와 항목 분모, 우선 개념, 응답 및 피드백 연결", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/");
+  await page.getByText("교사 대시보드").click();
+  const overview = page.getByRole("region", { name: "학급 요약" });
+  await expect(overview).toContainText("아직 제출된 설명이 없습니다.");
+  await expect(overview).toContainText("—");
+  await page
+    .getByLabel("학급", { exact: true })
+    .selectOption({ label: "2학년 1반" });
+  await expect(overview).toContainText("2명 / 제출자 9명");
+  await expect(overview).toContainText("37%");
+  await expect(overview).toContainText("필수 항목 27건 중 10건");
+  await expect(overview).toContainText("먼저 살펴볼 개념 · 저항과 전류");
+  const links = overview.locator(".links a");
+  await expect(links).toHaveCount(5);
+  await expect(links.first()).toHaveText("학생 04 · 오개념 의심");
+  await links.first().click();
+  await expect(page.locator("details[open]").first()).toContainText(
+    "저항이 커지면 전류도 커진다",
+  );
+  await expect(page.locator("details[open] summary").first()).toBeInViewport();
+  await overview.getByText("학급 피드백 검토").click();
+  await expect(page.getByLabel("피드백", { exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    360,
+  );
 });

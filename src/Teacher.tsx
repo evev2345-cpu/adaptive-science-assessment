@@ -1,3 +1,9 @@
+import {
+  ArrowRight,
+  Users,
+  ListChecks,
+  MessageCircleQuestion,
+} from "lucide-react";
 import { LocalSettings, Review } from "./LocalAI.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -115,13 +121,136 @@ export function Teacher({
     common.map((x) => concepts[x.id].rule).join(" ") ||
     "두 측정값을 비교할 때 무엇을 일정하게 유지했는지 함께 이야기해 보세요.";
   const { count, remaining } = stageProgress(room);
+  const checks = students.filter((s) => s.retest).length;
+  const total = a.submitted * c.required.length;
+  const delta = after.achieved - a.achieved;
+  const focus = after.stats
+    .map(({ id, counts }) => ({
+      id,
+      support: counts[3],
+      suspect: counts[2],
+      pending: counts[1] + counts[4],
+    }))
+    .sort(
+      (x, y) =>
+        y.support - x.support || y.suspect - x.suspect || y.pending - x.pending,
+    )[0];
+  const priorities: string[] = [
+    statuses[3],
+    statuses[2],
+    statuses[1],
+    statuses[4],
+  ];
+  const toReview = students
+    .flatMap((student, i) => {
+      if (student.step !== 3) return [];
+      const state = learningState(room, student, focus.id, true);
+      return state === statuses[0] ? [] : [{ i, state }];
+    })
+    .sort((a, b) => priorities.indexOf(a.state) - priorities.indexOf(b.state));
+  const review = toReview.length;
   const [draft, set] = useState<string>();
   return (
     <div className="stack">
+      <section className="overview" aria-label="학급 요약">
+        <div className="metrics" aria-live="polite">
+          <div>
+            <h3>
+              <ListChecks /> 필수 항목 전체 도달
+            </h3>
+            <strong>{after.achieved}명</strong> / 제출자 {a.submitted}명
+            {room.assigned && (
+              <em>
+                수업 대비 {delta > 0 ? "+" : ""}
+                {delta}명
+              </em>
+            )}
+            <small>
+              {room.assigned
+                ? `수업 ${a.achieved}명 → 재확인 반영 ${after.achieved}명`
+                : `항목마다 근거 ${c.min}개 이상 · 필수 ${c.required.length}개`}
+            </small>
+          </div>
+          <div>
+            <h3>
+              <MessageCircleQuestion /> 추가 확인 · 판독 불가
+            </h3>
+            <strong>
+              {total ? Math.round((after.pending * 100) / total) + "%" : "—"}
+            </strong>
+            <small>
+              제출자의 필수 항목 {total}건 중 {after.pending}건
+            </small>
+          </div>
+          <div>
+            <h3>
+              <Users /> 설명 제출
+            </h3>
+            <strong>{a.submitted}명</strong> / 전체 {students.length}명
+            <small>
+              참여 학생 {a.participating}명 · 설명 미제출{" "}
+              {students.length - a.submitted}명
+            </small>
+          </div>
+        </div>
+        <div className="priority">
+          <div className="row wrap">
+            <b>
+              {!a.submitted
+                ? "아직 제출된 설명이 없습니다."
+                : review
+                  ? "먼저 살펴볼 개념 · " + concepts[focus.id].label
+                  : "제출자 모두 필수 항목에 도달했습니다."}
+            </b>
+            {review > 0 && (
+              <a href="#feedback">
+                학급 피드백 검토 <ArrowRight />
+              </a>
+            )}
+          </div>
+          {review > 0 && (
+            <>
+              <small>
+                보충 지도 필요 {focus.support}명 · 오개념 의심 {focus.suspect}명
+                · 추가 확인 및 판독 불가 {focus.pending}명
+              </small>
+              <div className="links" aria-label="학생별 응답 바로가기">
+                {toReview.map(({ i, state }) => {
+                  const target = "student-" + i;
+                  return (
+                    <a
+                      key={i}
+                      title="응답 및 진단 이력 보기"
+                      href={"#" + target}
+                      onClick={() => {
+                        const detail = document.getElementById(target);
+                        if (detail instanceof HTMLDetailsElement)
+                          detail.open = true;
+                      }}
+                    >
+                      {nameOf(i)} · {state}
+                    </a>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {!review && (
+            <small>
+              {!closed
+                ? "아래에서 단계별 제출 상황을 확인하세요."
+                : room.assigned
+                  ? "아래에서 보충 과제 제출 현황을 확인하세요."
+                  : "아래에서 보충 과제를 배부할 수 있습니다."}
+            </small>
+          )}
+        </div>
+      </section>
       <section className="lesson">
         <div className="row wrap">
-          <h2>
-            수업 진행 <em>{room.model ?? "테스트용 Mock AI"}</em>
+          <h2 className="wrap">
+            {closed ? "보충 과제" : "수업 진행"}{" "}
+            <em>{room.model ?? "테스트용 Mock AI"}</em>
           </h2>
           {closed ? (
             <b>종료 · 결과 저장됨</b>
@@ -134,7 +263,36 @@ export function Teacher({
             </>
           )}
         </div>
-        {!closed && (
+        {closed ? (
+          <div className="row wrap assignment">
+            {room.assigned ? (
+              <>
+                <strong>
+                  배부 완료 · 독립 재확인 제출 {checks} / {students.length}명
+                </strong>
+                <span>
+                  미제출 {students.length - checks}명 · 학급 전체 기준
+                </span>
+              </>
+            ) : (
+              <>
+                <span>
+                  학급 전체에 학생별로 한 개념씩 연습과 새 문제를 배부합니다.
+                </span>
+                <button
+                  className="primary"
+                  disabled={!closed}
+                  onClick={() => {
+                    assign(room);
+                    save();
+                  }}
+                >
+                  수업 종료 후 전체 배부
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
           <>
             <ol className="track">
               {phases.slice(0, 4).map((label, i) => (
@@ -196,32 +354,10 @@ export function Teacher({
           </>
         )}
       </section>
-      {!closed && <LocalSettings room={room} save={save} />}
-      {!closed && room.model && (
-        <ClassReview key={room.model} room={room} diagnose={diagnose} />
-      )}
-      <div className="metrics">
-        {[
-          ["참여 학생", a.participating + " / " + students.length],
-          ["설명 제출", a.submitted + "명"],
-          ["설명 미제출", students.length - a.submitted + "명"],
-          [
-            "추가 확인 · 판독 불가",
-            a.submitted
-              ? Math.round(
-                  (after.pending * 100) / a.submitted / c.required.length,
-                ) + "%"
-              : "—",
-          ],
-        ].map(([t, v]) => (
-          <section key={t}>
-            {t}
-            <h2>{v}</h2>
-          </section>
-        ))}
-      </div>
       <section>
-        <h2>개념별 이해 현황</h2>
+        <h2>
+          개념별 이해 현황 <em>제출자 {a.submitted}명</em>
+        </h2>
         <p>
           수업 제출자 기준 ·{" "}
           {room.assigned
@@ -229,7 +365,7 @@ export function Teacher({
             : "추가 확인 비율은 제출한 필수 항목 전체를 기준으로 계산합니다."}
         </p>
         <div className="scroll">
-          <table>
+          <table className="concept-table">
             <thead>
               <tr>
                 <th>세부 진단 항목</th>
@@ -241,7 +377,16 @@ export function Teacher({
             <tbody>
               {after.stats.map((x, row) => (
                 <tr key={x.id}>
-                  <td>{concepts[x.id].label}</td>
+                  <td>
+                    {concepts[x.id].label}
+                    {room.assigned &&
+                      x.counts[0] !== a.stats[row].counts[0] && (
+                        <small>
+                          도달 {x.counts[0] > a.stats[row].counts[0] ? "+" : ""}
+                          {x.counts[0] - a.stats[row].counts[0]}명
+                        </small>
+                      )}
+                  </td>
                   {x.counts.map((v, i) => {
                     const before = a.stats[row].counts[i];
                     return (
@@ -262,6 +407,13 @@ export function Teacher({
                             %)
                           </small>
                         )}
+                        {i === 0 && a.submitted > 0 && (
+                          <div className="meter" aria-hidden="true">
+                            <div
+                              style={{ width: (v / a.submitted) * 100 + "%" }}
+                            />
+                          </div>
+                        )}
                       </td>
                     );
                   })}
@@ -271,7 +423,7 @@ export function Teacher({
           </table>
         </div>
       </section>
-      <section>
+      <section id="feedback">
         <h2>공통 오개념 후보</h2>
         {common.length ? (
           common.map((x) => (
@@ -299,30 +451,10 @@ export function Teacher({
         </button>
         {room.feedback && <p>적용됨 · {room.feedback}</p>}
       </section>
-      <section>
-        <h2>보충 과제</h2>
-        <p>
-          필수 항목 전체 도달 · 제출자 {a.submitted}명 중 수업 {a.achieved}명 →
-          재확인 반영 {after.achieved}명
-        </p>
-        {room.assigned ? (
-          <p>
-            배부 완료 · 독립 재확인 제출{" "}
-            {students.filter((s) => s.retest).length} / {students.length}명
-          </p>
-        ) : (
-          <button
-            className="primary"
-            disabled={!closed}
-            onClick={() => {
-              assign(room);
-              save();
-            }}
-          >
-            수업 종료 후 전체 배부
-          </button>
-        )}
-      </section>
+      {!closed && <LocalSettings room={room} save={save} />}
+      {!closed && room.model && (
+        <ClassReview key={room.model} room={room} diagnose={diagnose} />
+      )}
       <section>
         <h2>학급별 결과 비교</h2>
         <p>
@@ -423,12 +555,15 @@ export function Teacher({
       <section>
         <h2>응답 및 진단 이력</h2>
         {students.map((s, i) => (
-          <details key={i}>
+          <details id={"student-" + i} key={i}>
             <summary>
               {nameOf(i)} ·{" "}
               {s.step ? phases[s.step - 1] + " 제출" : "예측 미제출"}{" "}
               {s.step === 3 && " · " + (s.log[0]?.model ?? "Mock AI")}
-              {s.target && " / 과제 " + concepts[s.target].label}
+              {s.target &&
+                " / 과제 " +
+                  concepts[s.target].label +
+                  (s.retest ? " · 재확인 제출" : " · 재확인 미제출")}
             </summary>
             {s.target && (
               <p>

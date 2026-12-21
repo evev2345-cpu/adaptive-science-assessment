@@ -48,7 +48,7 @@ export function Circuit({
                 change({ v: 3, r: 6 });
               }}
             >
-              <RotateCcw size={16} /> 초기화
+              <RotateCcw size={16} /> 처음 값으로
             </button>
           </div>
           <div className="board">
@@ -329,12 +329,13 @@ export function Circuit({
           </svg>
         )}
         {!s.rows.length && (
-          <p className="center">측정값을 기록하면 여기에 표시됩니다.</p>
+          <p className="center">측정값을 기록하면 여기에 나타나요.</p>
         )}
       </section>
       <small>
-        이상적인 직류 회로입니다. 내부 저항과 발열 등 실제 회로의 효과는
-        제외합니다. 표시값은 소수 셋째 자리까지 반올림합니다.
+        이 실험은 이상적인 직류 회로를 사용해요. 실제 회로의 내부 저항이나
+        발열은 계산에 넣지 않아요. 측정값은 반올림해서 소수 셋째 자리까지 보여
+        줘요.
       </small>
     </div>
   );

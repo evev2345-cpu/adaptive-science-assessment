@@ -66,7 +66,7 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     await click("설명 제출");
     await expect(page.getByRole("alert")).toContainText("503");
     await click("설명 제출");
-    await expect(page.getByText("추가 확인 · 전압과 전류")).toBeVisible();
+    await expect(page.getByText("추가 문제 · 전압과 전류")).toBeVisible();
     await click("교사 대시보드");
     await page.locator("summary").filter({ hasText: "학생 01" }).click();
     await expect(page.getByText("“" + quote + "”")).toBeVisible();
@@ -214,7 +214,7 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
         "3V에서 0.5A, 6V에서 1A였다. 저항이 일정하면 전압과 전류는 정비례한다. 저항을 높이면 전류도 커진다.",
       );
     await click(p, "설명 제출");
-    await expect(p.getByRole("status")).toContainText("후속 진단");
+    await expect(p.getByRole("status")).toContainText("추가 문제 단계");
     await click(t, "후속 진단 단계 열기");
     await click(p, "2배", "저항이 커질수록 전류도 커진다", "응답 제출");
     await expect(p.getByText(/저항이 3배/)).toBeVisible();
@@ -243,12 +243,19 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
     await expect(p.getByLabel("추가 설명")).toHaveValue(explanation);
     await expect(t.getByText(/독립 재확인 제출 0/)).toBeVisible();
     await click(p, "응답 제출");
-    await expect(p.getByText(/보충 지도 필요 → 이해 근거 확보/)).toBeVisible();
+    await expect(p.locator(".notice")).toContainText(
+      "수업을 마쳤을 때 · 선생님과 함께 다시 살펴봐요",
+    );
+    await expect(p.locator(".notice")).toContainText(
+      "새 문제를 푼 뒤 · 답에서 이해한 점이 잘 드러났어요",
+    );
     await expect(row.locator("td").nth(1)).toContainText("0 → 1명");
     await expect(t.getByText(/수업 0명 → 재확인 반영 1명/)).toBeVisible();
     await expect(t.getByText(/독립 재확인 제출 1/)).toBeVisible();
     await p.reload();
-    await expect(p.getByText("이해 근거 확보", { exact: true })).toHaveCount(3);
+    await expect(
+      p.getByText("답에서 이해한 점이 잘 드러났어요", { exact: true }),
+    ).toHaveCount(3);
     expect(messages.map((m) => m.stage)).toEqual([
       "후속",
       "연습",

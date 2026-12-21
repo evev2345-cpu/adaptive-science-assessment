@@ -26,6 +26,27 @@ import {
 } from "./content.ts";
 import { bank, type Question } from "./bank.ts";
 
+import type { Mark, statuses } from "./engine.ts";
+
+// Keep assessment keys and stored evidence in their original vocabulary.
+const resultText = {
+  "이해 근거 확보": "답에서 이해한 점이 잘 드러났어요",
+  "추가 확인 필요": "조금 더 확인해 볼게요",
+  "오개념 의심": "헷갈린 부분이 있을 수 있어요",
+  "보충 지도 필요": "선생님과 함께 다시 살펴봐요",
+  "판독 불가": "답의 뜻을 파악하기 어려웠어요",
+} satisfies Record<(typeof statuses)[number], string>;
+const answerText = {
+  "근거 있음": "답과 이유가 잘 연결됐어요.",
+  "정성적 근거":
+    "어떻게 달라지는지 설명했어요. 얼마나 달라지는지도 생각해 보세요.",
+  "근거 부족": "이 답만으로는 생각한 이유를 충분히 알기 어려워요.",
+  "계산 실수": "계산 과정과 단위를 다시 확인해 보세요.",
+  "개념 오류 의심":
+    "헷갈린 부분이 있을 수 있어요. 문제의 조건을 다시 읽어 보세요.",
+  "판독 불가": "답의 뜻을 파악하기 어려웠어요. 선생님과 함께 살펴봐요.",
+} satisfies Record<Mark, string>;
+
 export type Props = {
   diagnose: Diagnose;
   submitAnswer: (input: Attempt) => Promise<void>;
@@ -88,7 +109,7 @@ function Quiz({
               onChange={(e) => setExplanation(e.target.value)}
             />
             <small>
-              이 개념의 이전 응답과 함께 {room.model}에서 분석합니다.
+              이 개념에 대해 전에 쓴 답도 함께 살펴봐요. · {room.model}
             </small>
           </>
         )}
@@ -99,11 +120,11 @@ function Quiz({
             run(() => submitAnswer(attempt(s, q, stage, a, r, explanation)))
           }
         >
-          {busy ? "처리 중…" : "응답 제출"} <ArrowRight />
+          {busy ? "답과 이유를 살펴보고 있어요…" : "응답 제출"} <ArrowRight />
         </button>
       </fieldset>
       {error && (
-        <p role="alert">{error} 답안은 제출되지 않았습니다. 다시 시도하세요.</p>
+        <p role="alert">{error} 답을 제출하지 못했어요. 다시 제출해 주세요.</p>
       )}
     </>
   );
@@ -114,7 +135,7 @@ export function Homework({ s, room, save, submitAnswer }: Props) {
     return (
       <section>
         <h2>보충 과제</h2>
-        <p>아직 배부된 과제가 없습니다.</p>
+        <p>아직 과제가 없어요. 선생님이 과제를 보내면 여기에서 풀 수 있어요.</p>
       </section>
     );
   const index = s.practice ? 3 : 2;
@@ -125,35 +146,57 @@ export function Homework({ s, room, save, submitAnswer }: Props) {
         {s.retest
           ? "과제 완료"
           : s.reviewed
-            ? "독립 재확인"
+            ? "힌트 없이 새 문제 풀기"
             : s.practice
-              ? "연습 해설"
+              ? "연습 문제 풀이"
               : "보충 연습"}
       </h2>
       {s.retest ? (
         <>
           <p>
-            응답이 저장되었습니다. 연습과 재확인 결과는 선생님이 검토합니다.
+            답을 저장했어요. 선생님이 연습 문제와 새 문제의 답을 함께 살펴볼
+            거예요.
           </p>
           <p className="notice">
-            {s.step === 3 ? "수업 → 재확인" : "연습 후 재확인"} ·{" "}
-            {s.step === 3 && learningState(room, s, id) + " → "}
-            {learningState(room, s, id, true)}
+            {s.step === 3 && (
+              <>
+                수업을 마쳤을 때 · {resultText[learningState(room, s, id)]}
+                <br />
+              </>
+            )}
+            새 문제를 푼 뒤 · {resultText[learningState(room, s, id, true)]}
           </p>
           <p>
-            {s.retest.model ?? "규칙 채점"} · {s.retest.mark}
+            새 문제에서 쓴 답 · {s.retest.response}
+            <br />
+            {answerText[s.retest.mark]}
           </p>
-          {s.retest.note && <p>{s.retest.note}</p>}
+          <small>{s.retest.model ?? "테스트용 규칙 채점"}</small>
+          {s.retest.note && (
+            <details>
+              <summary>답에 대한 의견 보기</summary>
+              {s.retest.note}
+            </details>
+          )}
         </>
       ) : s.practice && !s.reviewed ? (
         <>
           <h3>{s.practice.prompt}</h3>
-          <p>나의 응답 · {s.practice.response}</p>
-          {s.practice.note && <p>{s.practice.note}</p>}
+          <p>내가 쓴 답 · {s.practice.response}</p>
+          {s.practice.note && (
+            <details>
+              <summary>답에 대한 의견 보기</summary>
+              {s.practice.note}
+            </details>
+          )}
           <p className="notice">
             정답 · {bank[id][2].answer}
             <br />
             {concepts[id].rule}
+          </p>
+          <p>
+            다음에는 힌트 없이 새 문제를 풀어요. 연습 문제는 결과에 포함되지
+            않아요.
           </p>
           <button
             className="primary"
@@ -209,8 +252,8 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
             : waiting
               ? "제출 완료"
               : k === 3
-                ? "후속 진단"
-                : `STEP 0${k + 1} / 03`}
+                ? "추가 문제"
+                : `${k + 1} / 3단계`}
         </small>
       </div>
       <div className="steps">
@@ -227,45 +270,55 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
           </div>
         ))}
       </div>
-      {(closed || (k === 3 && !waiting)) && (
+      {k === 3 && !waiting && (
         <small>
-          {s.log[0]?.model ?? "테스트용 Mock AI"} · 선생님의 검토가 필요합니다.
+          수업 설명 확인 · {s.log[0]?.model ?? "테스트용 Mock AI"} · 선생님이
+          결과를 다시 살펴볼 거예요.
         </small>
       )}
       {waiting ? (
         <div role="status">
           <h3>{phases[k - 1]} 제출을 마쳤어요.</h3>
           <p>
-            선생님이 {phases[k]} 단계를 열 때까지 기다려 주세요. 이 화면에서
-            자동으로 이어집니다.
+            선생님이 {k === 3 ? "추가 문제" : phases[k]} 단계를 열 때까지 기다려
+            주세요. 이 화면에서 다음 활동이 바로 열려요.
           </p>
           <p className="notice">
             나의 예측 · {s.choice}
             <br />
             {s.reason}
           </p>
-          {k >= 2 && <p>측정 기록 {s.rows.length}개를 제출했습니다.</p>}
+          {k >= 2 && <p>측정 기록 {s.rows.length}개를 제출했어요.</p>}
           {k === 3 && <p>나의 설명 · {s.explain}</p>}
         </div>
       ) : closed || (k === 3 && !q) ? (
         <>
-          <h3>{closed ? "수업이 종료되었습니다." : "활동을 마쳤습니다."}</h3>
+          <h3>{closed ? "수업이 끝났어요." : "오늘의 활동을 마쳤어요."}</h3>
           {k === 3 ? (
             <>
               {room.config.required.map((id) => (
-                <p className="row" key={id}>
+                <p className="row wrap result" key={id}>
                   {concepts[id].label}
-                  <b>{learningState(room, s, id, true)}</b>
+                  <b>{resultText[learningState(room, s, id, true)]}</b>
                 </p>
               ))}
             </>
           ) : (
-            <p>미제출 상태로 저장되었습니다.</p>
+            <p>설명을 끝까지 제출하지 못해서 수업 결과가 없어요.</p>
+          )}
+          {room.assigned && s.target && (
+            <p className="notice">
+              {s.retest
+                ? "보충 과제에서 새 문제의 결과를 볼 수 있어요."
+                : "‘보충 과제’에서 " +
+                  concepts[s.target].label +
+                  " 문제를 풀어 보세요."}
+            </p>
           )}
         </>
       ) : k === 3 && q ? (
         <>
-          <em>추가 확인 · {concepts[q.id].label}</em>
+          <em>추가 문제 · {concepts[q.id].label}</em>
           <Quiz
             key={q.text}
             q={q}
@@ -301,15 +354,16 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
                 <>
                   <h3>전압을 바꾸고 전류를 관찰해 보세요.</h3>
                   <p>
-                    저항을 6 Ω으로 고정하고 두 조건에서 측정값을 기록하세요.
+                    저항을 6 Ω으로 고정하고 전압이 3 V일 때와 6 V일 때 각각
+                    ‘측정값 기록’을 눌러 주세요.
                   </p>
                   {[3, 6].map((v) => (
                     <p className="row" key={v}>
                       {v} V · 6 Ω{" "}
                       <b>
                         {s.rows.some((p) => p.v === v && p.r === 6)
-                          ? "기록 완료"
-                          : "기록 대기"}
+                          ? "기록했어요"
+                          : "기록해 주세요"}
                       </b>
                     </p>
                   ))}
@@ -355,7 +409,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
             onClick={advance}
           >
             {busy
-              ? "Gemma 분석 중…"
+              ? "예측과 설명을 살펴보고 있어요…"
               : ["예측 제출", "관찰 기록 제출", "설명 제출"][k]}
             <ArrowRight />
           </button>
@@ -363,7 +417,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
       )}
       {error && (
         <p role="alert">
-          {error} 설명은 저장되어 있습니다. 다시 제출해 주세요.
+          {error} 작성한 설명은 저장돼 있어요. 다시 제출해 주세요.
         </p>
       )}
       {room.feedback && (

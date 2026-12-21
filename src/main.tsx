@@ -197,7 +197,7 @@ function App() {
         <div className="row title">
           <h1>{mode === 2 ? "학급 대시보드" : unit.title}</h1>
           <small>
-            <CloudCheck /> 자동 저장
+            <CloudCheck /> 이 브라우저에 저장
           </small>
         </div>
         <div key={group + "-" + index}>
@@ -217,8 +217,8 @@ function App() {
           )}
         </div>
         <footer>
-          가상 학급 전용 · {room.model ?? "Mock AI (테스트용)"} · 진단 결과는
-          교사 검토가 필요합니다. 실명이나 개인정보를 입력하지 마세요.
+          가상 학급 전용 · {room.model ?? "Mock AI (테스트용)"} · 결과는
+          선생님의 확인이 필요해요. 이름이나 개인정보는 적지 마세요.
           <br />
           {unit.curriculum} 교육과정 · 세부 진단 항목은 시연용입니다.
         </footer>
