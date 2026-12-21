@@ -207,7 +207,6 @@ export function Review({
   const { run, busy, error } = useTask();
   return (
     <>
-      <p>학생 설명 · {s.explain}</p>
       {room.model && room.phase !== 4 && (
         <button
           className="pale"
@@ -218,7 +217,10 @@ export function Review({
         </button>
       )}
       {error && <p role="alert">{error} 기존 결과를 유지했습니다.</p>}
-      <Report log={s.log} previous={s.prior?.at(-1)} />
+      <details>
+        <summary>상세 진단 근거 보기</summary>
+        <Report log={s.log} previous={s.prior?.at(-1)} />
+      </details>
       {s.prior?.map((log, i) => (
         <details key={i}>
           <summary>이전 진단 {i + 1}</summary>

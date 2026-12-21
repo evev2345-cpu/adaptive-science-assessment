@@ -1,5 +1,5 @@
 import type { Student } from "./classroom.ts";
-import { bank, type Question } from "./bank.ts";
+import { bank, probes, type Question } from "./bank.ts";
 import { ids } from "./content.ts";
 import type { Evidence } from "./engine.ts";
 export type Stage = "후속" | "연습" | "재확인";
@@ -50,10 +50,14 @@ export function parseAttempt(value: unknown): Attempt | undefined {
   if (!value || typeof value !== "object") return;
   const { question, answer, reason, context } = value as Attempt;
   if (!question || !ids.includes(question.id) || !context) return;
-  const index = bank[question.id].findIndex((q) => q.text === question.text);
-  if (index < 0 || context.stage !== ["후속", "후속", "연습", "재확인"][index])
+  const pool = [...bank[question.id], probes[question.id]];
+  const index = pool.findIndex((q) => q.text === question.text);
+  if (
+    index < 0 ||
+    context.stage !== ["후속", "후속", "연습", "재확인", "후속"][index]
+  )
     return;
-  const q = bank[question.id][index];
+  const q = pool[index];
   if (
     ![q.answer, q.wrong, "모르겠다"].includes(answer) ||
     ![q.why, q.trap, "모르겠다"].includes(reason)

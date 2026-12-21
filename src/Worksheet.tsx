@@ -1,3 +1,5 @@
+import { advice, change, excerpt } from "./inquiry.ts";
+
 import { useTask, type Diagnose } from "./LocalAI.tsx";
 import { attempt, type Attempt, type Stage } from "./attempt.ts";
 import { useState } from "react";
@@ -172,6 +174,16 @@ export function Homework({ s, room, save, submitAnswer }: Props) {
             {answerText[s.retest.mark]}
           </p>
           <small>{s.retest.model ?? "테스트용 규칙 채점"}</small>
+          <div className="reflection">
+            <h4>다시 살펴볼 생각</h4>
+            {s.practice && (
+              <>
+                <small>연습할 때 고른 답과 이유</small>
+                <blockquote>{s.practice.response}</blockquote>
+              </>
+            )}
+            <p>{advice(room, s, id)}</p>
+          </div>
           {s.retest.note && (
             <details>
               <summary>답에 대한 의견 보기</summary>
@@ -296,11 +308,30 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
           <h3>{closed ? "수업이 끝났어요." : "오늘의 활동을 마쳤어요."}</h3>
           {k === 3 ? (
             <>
+              <div className="reflection">
+                <h4>내 생각은 어떻게 달라졌을까요?</h4>
+                <small>처음 예측</small>
+                <blockquote>
+                  {s.choice} · {s.reason}
+                </blockquote>
+                <small>관찰 뒤 내가 쓴 설명</small>
+                <blockquote>{s.explain}</blockquote>
+                <p>{change(s)}</p>
+                <small>
+                  내 답과 진단 기록을 바탕으로 만든 안내예요. · 규칙 기반
+                </small>
+              </div>
               {room.config.required.map((id) => (
-                <p className="row wrap result" key={id}>
-                  {concepts[id].label}
-                  <b>{resultText[learningState(room, s, id, true)]}</b>
-                </p>
+                <div className="result" key={id}>
+                  <p className="row wrap">
+                    {concepts[id].label}
+                    <b>{resultText[learningState(room, s, id, true)]}</b>
+                  </p>
+                  {excerpt(s, id) && (
+                    <blockquote>내 답에서 · {excerpt(s, id)}</blockquote>
+                  )}
+                  <small>{advice(room, s, id)}</small>
+                </div>
               ))}
             </>
           ) : (
@@ -367,6 +398,19 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
                       </b>
                     </p>
                   ))}
+                  <h3>선택 탐구 · 저항만 바꿔 볼까요?</h3>
+                  <p>
+                    이번에는 전압을 6 V로 고정해요. 저항이 6 Ω일 때의 기록과
+                    비교할 수 있게 12 Ω에서도 기록해 보세요.
+                  </p>
+                  <p className="row">
+                    6 V · 12 Ω{" "}
+                    <b>
+                      {s.rows.some((p) => p.v === 6 && p.r === 12)
+                        ? "기록했어요"
+                        : "선택"}
+                    </b>
+                  </p>
                   <div className="tip">
                     <Lightbulb />
                     자물쇠를 누르면 해당 값을 고정할 수 있어요.
@@ -376,6 +420,12 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
                 <>
                   <h3>{explainTitle}</h3>
                   <p>{explainTask}</p>
+                  {s.rows.some((p) => p.v === 6 && p.r === 12) && (
+                    <p>
+                      저항만 바꾼 두 기록도 비교해 보세요. 저항과 전류를 단위와
+                      함께 써 주세요.
+                    </p>
+                  )}
                 </>
               )}
             </>
@@ -419,9 +469,6 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
         <p role="alert">
           {error} 작성한 설명은 저장돼 있어요. 다시 제출해 주세요.
         </p>
-      )}
-      {room.feedback && (
-        <p className="notice">선생님 피드백 · {room.feedback}</p>
       )}
     </section>
   );

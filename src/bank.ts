@@ -90,3 +90,47 @@ export const bank: Record<Id, Question[]> = {
     ),
   ),
 };
+
+// Reserved for in-class checks. Practice and independent transfer stay separate.
+export const probes = {
+  resistance: q(
+    "resistance",
+    "6 V에서 6 Ω인 전열선을 12 Ω으로 바꿨어요. 저항이 2배가 되면 전류는 처음의 몇 배일까요?",
+    "절반",
+    "2배",
+    bank.resistance[0].why,
+    bank.resistance[0].trap,
+  ),
+  voltage: q(
+    "voltage",
+    "같은 저항에 걸리는 전압을 8 V에서 4 V로 낮췄어요. 전류는 처음의 몇 배일까요?",
+    "절반",
+    "2배",
+    bank.voltage[0].why,
+    bank.voltage[0].trap,
+  ),
+  apply: q(
+    "apply",
+    "전압이 8 V이고 저항이 4 Ω일 때 전류를 구하는 계산과 단위가 맞는 것은?",
+    "8 ÷ 4 = 2 A",
+    "8 ÷ 4 = 2 mA",
+    bank.apply[0].why,
+    bank.apply[0].trap,
+  ),
+  current: q(
+    "current",
+    "8초 동안 4 C이 흐릅니다. 1초당 전하량으로 나타낸 전류는?",
+    "0.5 A",
+    "2 A",
+    bank.current[0].why,
+    bank.current[0].trap,
+  ),
+  data: q(
+    "data",
+    "3 V, 6 Ω과 6 V, 12 Ω에서 전류가 같았어요. 첫 기록과 비교해 전압의 영향만 확인하려면 어떤 조건을 더 측정해야 할까요?",
+    "6 V, 6 Ω",
+    "9 V, 12 Ω",
+    "저항이 같아야 한다",
+    "두 조건을 모두 바꿔야 한다",
+  ),
+};

@@ -1,5 +1,6 @@
 import { concepts, ids, predictions, promptP, promptE } from "./content.ts";
 import { application } from "./calculation.ts";
+import { relation } from "./relations.ts";
 import { observations } from "./observations.ts";
 import { type Mark } from "./engine.ts";
 import type { AIProvider } from "./provider.ts";
@@ -7,8 +8,20 @@ export const mock: AIProvider<false> = {
   diagnose({ choice, reason, rows, explain }) {
     const text = (reason + " " + explain).replaceAll(/\s/g, "").toLowerCase();
     const poe = { choice, reason, rows, explain };
-    const observed = !!observations(poe).quote;
+    const obs = observations(poe);
+    const observed = !!obs.quote;
     return ids.map((id) => {
+      if (id === "voltage" || id === "resistance") {
+        const claim = relation({ ...poe, reason: "" }, id, obs);
+        if (claim && claim.mark !== "정성적 근거") {
+          return {
+            id,
+            prompt: promptE,
+            correct: id === "voltage" ? choice === predictions[0] : null,
+            ...claim,
+          };
+        }
+      }
       if (id === "apply") {
         const result = application(poe);
         if (result)

@@ -20,6 +20,7 @@ export function observations({ rows, explain }: Poe) {
     return { match, row, axis } as const;
   });
   const invalid = points.some((o) => !o.row);
+  const verified = new Map<"v" | "r", string>();
   if (!invalid) {
     for (const a of points)
       for (const b of points) {
@@ -27,6 +28,7 @@ export function observations({ rows, explain }: Poe) {
           !a.row ||
           !b.row ||
           a.match.index >= b.match.index ||
+          verified.has(a.axis) ||
           a.axis !== b.axis
         )
           continue;
@@ -52,8 +54,15 @@ export function observations({ rows, explain }: Poe) {
           )
         )
           continue;
-        return { axis: a.axis, quote, invalid };
+        verified.set(a.axis, quote);
       }
   }
-  return { axis: undefined, quote: "", invalid };
+  const axes = [...verified.keys()];
+  return {
+    axes,
+    axis: axes.at(0),
+    quote: verified.values().next().value ?? "",
+    invalid,
+    verified,
+  };
 }

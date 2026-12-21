@@ -1,6 +1,6 @@
 import { mock } from "./mock.ts";
 import { ids, predictions, type Id } from "./content.ts";
-import { bank } from "./bank.ts";
+import { bank, probes } from "./bank.ts";
 import {
   status,
   statuses,
@@ -71,7 +71,19 @@ function needs(s: Student, c: Config) {
 export function next(s: Student, c: Config) {
   if (s.step !== 3 || s.log.slice(ids.length).length >= c.max) return;
   const target = needs(s, c).find((x) => x.attempts < 2);
-  if (target) return bank[target.id][target.attempts];
+  if (!target) return;
+  const { id, priority, attempts } = target;
+  const probe = probes[id];
+  const useProbe =
+    (priority < 2 &&
+      (id === "voltage" || id === "resistance" || id === "data")) ||
+    (priority === 2 && (id === "apply" || id === "current")) ||
+    (id === "data" &&
+      s.rows.some((p) => s.rows.some((b) => p.v !== b.v && p.r !== b.r)) &&
+      !s.rows.some((p) => s.rows.some((b) => p.v === b.v && p.r !== b.r)));
+  const used = s.log.slice(ids.length).map((e) => e.prompt);
+  if (useProbe && !used.includes(probe.text)) return probe;
+  return [bank[id][attempts], bank[id][0]].find((q) => !used.includes(q.text));
 }
 export function assign(room: Room) {
   if (room.phase !== 4 || room.assigned) return;

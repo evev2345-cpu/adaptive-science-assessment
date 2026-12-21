@@ -91,12 +91,12 @@ test("진행 제한과 피드백 검토 및 미제출 종료", async ({ page }) 
     page.getByRole("button", { name, exact: true }).click();
   await click("교사 대시보드");
 
-  await page
-    .getByLabel("피드백", { exact: true })
-    .fill("두 값을 비교해 봅시다.");
-  await click("검토 후 학생 화면에 적용");
+  await expect(
+    page.getByText("학급 지도 제안", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByText("검토 후 학생 화면에 적용")).toHaveCount(0);
   await click("수업 활동");
-  await expect(page.getByText(/선생님 피드백/)).toBeVisible();
+  await expect(page.getByText(/선생님 피드백|학급 지도 제안/)).toHaveCount(0);
   await expect(page.getByRole("slider")).toHaveCount(0);
   await click("두 배가 된다");
   await page.getByLabel("예측 이유").fill("설명");
@@ -214,8 +214,51 @@ test("교사 요약 · 제출자와 항목 분모, 우선 개념, 응답 및 피
   );
   await expect(page.locator("details[open] summary").first()).toBeInViewport();
   await overview.getByText("학급 피드백 검토").click();
-  await expect(page.getByLabel("피드백", { exact: true })).toBeInViewport();
+  await expect(page.locator("#feedback")).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    360,
+  );
+});
+
+test("두 탐구 그래프와 예측 수정, 개인 피드백 및 교사 기록", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 360, height: 780 });
+  await p.goto("/");
+  const click = async (...labels: string[]) => {
+    for (const name of labels)
+      await p.getByRole("button", { name, exact: true }).click();
+  };
+  await p.getByLabel("학급", { exact: true }).selectOption("1");
+  await click("변하지 않는다");
+  await p.getByLabel("예측 이유").fill("전압이 커지면 저항도 커진다");
+  await click("예측 제출", "측정값 기록");
+  for (let i = 0; i < 3; i++)
+    await p.getByRole("slider", { name: "전압" }).press("ArrowRight");
+  await click("측정값 기록");
+  await p.getByRole("slider", { name: "저항" }).press("End");
+  await click("측정값 기록", "그래프");
+  const select = p.getByLabel("비교할 조건");
+  await expect(select.locator("option")).toHaveCount(2);
+  await select.selectOption({ label: "전압 6 V 고정" });
+  await expect(
+    p.getByLabel("전압 6 V 고정 전류 그래프").locator("circle"),
+  ).toHaveCount(2);
+  await click("관찰 기록 제출");
+  const text =
+    "3V에서 0.5A, 6V에서 1A. 6Ω에서 1A, 12Ω에서 0.5A. 전압과 전류는 정비례한다. 저항과 전류는 반비례한다.";
+  await p.getByLabel("설명", { exact: true }).fill(text);
+  await expect(p.locator(".reflection")).toHaveCount(0);
+  await click("설명 제출");
+  await expect(p.locator(".reflection")).toContainText("처음 예측과 달리");
+  await expect(p.locator(".reflection")).toContainText(text);
+  await click("교사 대시보드");
+  await p.locator("summary").filter({ hasText: "학생 01" }).click();
+  const record = p.locator("#student-0");
+  await expect(record.getByText(/설명에서 확인한 수치/)).toHaveCount(2);
+  await expect(record.getByText(/처음 예측과 달리/)).toBeVisible();
+  await expect(record.getByText(/\[voltage\]/)).toBeHidden();
+  expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );
 });

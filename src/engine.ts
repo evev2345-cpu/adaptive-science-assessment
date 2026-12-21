@@ -28,7 +28,7 @@ export type Evidence = {
   correct: boolean | null;
   mark: Mark;
 };
-export const rubricRevision = 3;
+export const rubricRevision = 4;
 export const statuses = [
   "이해 근거 확보",
   "추가 확인 필요",

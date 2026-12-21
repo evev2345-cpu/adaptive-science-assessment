@@ -69,6 +69,7 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     await expect(page.getByText("추가 문제 · 전압과 전류")).toBeVisible();
     await click("교사 대시보드");
     await page.locator("summary").filter({ hasText: "학생 01" }).click();
+    await page.getByText("상세 진단 근거 보기").first().click();
     await expect(page.getByText("“" + quote + "”")).toBeVisible();
     for (const [id, text] of [
       ["voltage", quote],
@@ -113,6 +114,11 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     );
     await expect(page.locator(".class-review button")).toHaveCount(0);
     await page.locator("summary").filter({ hasText: "학생 02" }).click();
+    await page
+      .locator("details[open]")
+      .getByText("상세 진단 근거 보기")
+      .first()
+      .click();
     await expect(
       page.locator("details[open]").getByText("이전 근거 부족 →").first(),
     ).toBeVisible();
@@ -252,6 +258,13 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
     await expect(row.locator("td").nth(1)).toContainText("0 → 1명");
     await expect(t.getByText(/수업 0명 → 재확인 반영 1명/)).toBeVisible();
     await expect(t.getByText(/독립 재확인 제출 1/)).toBeVisible();
+    await t.locator("#student-0 > summary").click();
+    const record = t.locator("#student-0");
+    await expect(record.locator(".answer")).toHaveCount(3);
+    await expect(
+      record.locator(".answer").last().locator("blockquote").first(),
+    ).toHaveText(explanation);
+    await expect(record).toContainText("재확인 후 · 이해 근거 확보");
     await p.reload();
     await expect(
       p.getByText("답에서 이해한 점이 잘 드러났어요", { exact: true }),

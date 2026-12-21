@@ -1,3 +1,4 @@
+import { groups } from "./inquiry.ts";
 import { useState } from "react";
 import {
   CircuitBoard,
@@ -27,12 +28,12 @@ export function Circuit({
     s.actions.push(n);
     save();
   };
-  const axes =
-    lock === "v" ||
-    (!lock && s.rows.length > 1 && s.rows.every((a) => a.v === s.rows[0].v))
-      ? "r"
-      : "v";
-  const ymax = Math.max(1, ...s.rows.map(format));
+  const [selected, select] = useState("");
+  const series = [...groups(s.rows, "v"), ...groups(s.rows, "r")];
+  const active = series.find((g) => g.label === selected) ?? series[0];
+  const axes = active?.axis ?? "v";
+  const points = active?.points ?? [];
+  const ymax = Math.max(1, ...points.map(format));
   return (
     <div className="stack">
       {editable && (
@@ -296,39 +297,70 @@ export function Circuit({
               </tbody>
             </table>
           </div>
+        ) : !active ? (
+          <p>한 값만 바꿔 두 번 기록하면 비교 그래프가 나타나요.</p>
         ) : (
-          <svg viewBox="0 0 500 200">
-            <path d="M50 20V165H475" stroke="#8794aa" fill="none" />
-            <text x="4" y="15">
-              전류 (A)
-            </text>
-            <text x="8" y="36">
-              {ymax}
-            </text>
-            {[0, 3, 6, 9, 12].map((n) => (
-              <text key={n} x={45 + n * 34} y="185">
-                {n}
-              </text>
-            ))}
-            <text x="205" y="199">
-              {axes === "v" ? "전압 (V)" : "저항 (Ω)"}
-            </text>
-            {s.rows.map((a, i) => (
-              <circle
-                key={i}
-                cx={50 + a[axes] * 34}
-                cy={165 - (format(a) / ymax) * 135}
-                r="5"
-                fill="#2563eb"
+          <>
+            <label>
+              비교할 조건{" "}
+              <select
+                aria-label="비교할 조건"
+                value={active.label}
+                onChange={(e) => select(e.target.value)}
               >
-                <title>
-                  {a.v} V / {a.r} Ω / {format(a)} A
-                </title>
-              </circle>
-            ))}
-          </svg>
+                {series.map((g) => (
+                  <option key={g.label}>{g.label}</option>
+                ))}
+              </select>
+            </label>
+            <svg
+              viewBox="0 0 500 200"
+              aria-label={active.label + " 전류 그래프"}
+            >
+              <path d="M50 20V165H475" stroke="#8794aa" fill="none" />
+              <text x="4" y="15">
+                전류 (A)
+              </text>
+              <text x="8" y="36">
+                {ymax}
+              </text>
+              {[0, 3, 6, 9, 12].map((n) => (
+                <text key={n} x={45 + n * 34} y="185">
+                  {n}
+                </text>
+              ))}
+              <text x="205" y="199">
+                {axes === "v" ? "전압 (V)" : "저항 (Ω)"}
+              </text>
+              {points.map((a, i) => (
+                <circle
+                  key={i}
+                  cx={50 + a[axes] * 34}
+                  cy={165 - (format(a) / ymax) * 135}
+                  r="5"
+                  fill="#2563eb"
+                >
+                  <title>
+                    {a.v} V / {a.r} Ω / {format(a)} A
+                  </title>
+                </circle>
+              ))}
+            </svg>
+            <small>
+              {points
+                .map(
+                  (p) =>
+                    p[axes] +
+                    (axes === "v" ? " V" : " Ω") +
+                    " → " +
+                    format(p) +
+                    " A",
+                )
+                .join("　")}
+            </small>
+          </>
         )}
-        {!s.rows.length && (
+        {!graph && !s.rows.length && (
           <p className="center">측정값을 기록하면 여기에 나타나요.</p>
         )}
       </section>

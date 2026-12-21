@@ -812,3 +812,68 @@ details:target > summary {
     justify-content: center;
   }
 }
+.record {
+  padding: 4px 12px 22px;
+  line-height: 1.65;
+}
+.record .result {
+  padding: 12px 0;
+}
+.record .result b {
+  min-width: 125px;
+}
+.record h4,
+.reflection h4 {
+  margin: 12px 0 6px;
+}
+.record p,
+.reflection p,
+.result p {
+  margin: 8px 0;
+}
+.record small,
+.reflection small {
+  color: #506180;
+}
+blockquote {
+  margin: 6px 0 14px;
+  padding: 10px 14px;
+  border-left: 3px solid #709df1;
+  background: #f4f7fd;
+  white-space: pre-wrap;
+}
+.reflection,
+.answer,
+.comparison {
+  margin: 14px 0;
+  padding: 16px;
+  border-radius: 12px;
+  background: #edf8f5;
+}
+.reflection h4,
+.answer h4 {
+  margin-top: 0;
+}
+.reflection blockquote,
+.answer {
+  background: white;
+}
+.answer {
+  border: 1px solid var(--line);
+}
+.comparison {
+  background: #f6f8fc;
+}
+.record summary {
+  color: #2d589e;
+  font-size: 14px;
+}
+@media (max-width: 540px) {
+  .record {
+    padding-inline: 0;
+  }
+  .record .result {
+    display: grid;
+    gap: 3px;
+  }
+}

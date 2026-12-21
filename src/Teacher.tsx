@@ -4,7 +4,9 @@ import {
   ListChecks,
   MessageCircleQuestion,
 } from "lucide-react";
-import { LocalSettings, Review } from "./LocalAI.tsx";
+import { LearningRecord } from "./LearningRecord.tsx";
+import { guiding } from "./inquiry.ts";
+import { LocalSettings } from "./LocalAI.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
   summary,
@@ -117,9 +119,6 @@ export function Teacher({
   const a = summary(room),
     after = summary(room, true);
   const common = after.stats.filter((x) => x.suspects >= 2);
-  const suggestion =
-    common.map((x) => concepts[x.id].rule).join(" ") ||
-    "두 측정값을 비교할 때 무엇을 일정하게 유지했는지 함께 이야기해 보세요.";
   const { count, remaining } = stageProgress(room);
   const checks = students.filter((s) => s.retest).length;
   const total = a.submitted * c.required.length;
@@ -149,7 +148,7 @@ export function Teacher({
     })
     .sort((a, b) => priorities.indexOf(a.state) - priorities.indexOf(b.state));
   const review = toReview.length;
-  const [draft, set] = useState<string>();
+
   return (
     <div className="stack">
       <section className="overview" aria-label="학급 요약">
@@ -424,32 +423,37 @@ export function Teacher({
         </div>
       </section>
       <section id="feedback">
-        <h2>공통 오개념 후보</h2>
+        <h2>
+          학급 지도 제안 <em>교사용 · 규칙 기반</em>
+        </h2>
+        <p>
+          같은 개념에서 오개념 의심 또는 보충 지도 필요가 2명 이상인 경우입니다.
+          학생별 응답에서 실제 오류가 같은지 확인하세요.
+        </p>
         {common.length ? (
           common.map((x) => (
-            <p key={x.id}>
-              {concepts[x.id].error} · {x.suspects}명
-            </p>
+            <div className="reflection" key={x.id}>
+              <b>
+                {concepts[x.id].label} · {x.suspects}명
+              </b>
+              <p>{guiding[x.id]}</p>
+              <small>확인할 내용 · {concepts[x.id].rule}</small>
+            </div>
           ))
         ) : (
-          <p>두 명 이상에게서 발견된 후보가 없습니다.</p>
+          <p>공통 오개념 후보가 없습니다.</p>
         )}
-        <h4>규칙 기반 학급 피드백 제안</h4>
-        <textarea
-          aria-label="피드백"
-          value={draft ?? (room.feedback || suggestion)}
-          onChange={(e) => set(e.target.value)}
-        />
-        <button
-          className="pale"
-          onClick={() => {
-            room.feedback = (draft ?? (room.feedback || suggestion)).trim();
-            save();
-          }}
-        >
-          검토 후 학생 화면에 적용
-        </button>
-        {room.feedback && <p>적용됨 · {room.feedback}</p>}
+        {review > 0 && !common.some((x) => x.id === focus.id) && (
+          <p>
+            추가 확인 · {concepts[focus.id].label} — {guiding[focus.id]}
+          </p>
+        )}
+        {room.feedback && (
+          <details>
+            <summary>이전 수업의 피드백 기록 · 교사 전용</summary>
+            {room.feedback}
+          </details>
+        )}
       </section>
       {!closed && <LocalSettings room={room} save={save} />}
       {!closed && room.model && (
@@ -559,70 +563,12 @@ export function Teacher({
             <summary>
               {nameOf(i)} ·{" "}
               {s.step ? phases[s.step - 1] + " 제출" : "예측 미제출"}{" "}
-              {s.step === 3 && " · " + (s.log[0]?.model ?? "Mock AI")}
               {s.target &&
                 " / 과제 " +
                   concepts[s.target].label +
                   (s.retest ? " · 재확인 제출" : " · 재확인 미제출")}
             </summary>
-            {s.target && (
-              <p>
-                배정 사유 · {s.targetReason ?? concepts[s.target].label}{" "}
-                {s.step === 3 && (
-                  <>
-                    {" "}
-                    · {learningState(room, s, s.target)} →{" "}
-                    {learningState(room, s, s.target, true)}
-                  </>
-                )}
-              </p>
-            )}
-            {s.step > 0 && (
-              <p>
-                예측 · {s.choice} — {s.reason}
-              </p>
-            )}
-            <p>
-              조작 기록 ·{" "}
-              {s.actions.map((a) => a.v + " V " + a.r + " Ω").join(" → ")}
-            </p>
-            <p>
-              측정 · {s.rows.map((a) => a.v + " V " + a.r + " Ω").join(", ")}
-            </p>
-            {s.step === 3 && <Review room={room} s={s} diagnose={diagnose} />}
-            {[...s.log.slice(ids.length), s.practice, s.retest].map(
-              (e, j) =>
-                e && (
-                  <p key={j}>
-                    {j === Math.max(0, s.log.length - ids.length)
-                      ? "연습"
-                      : j > Math.max(0, s.log.length - ids.length)
-                        ? "재확인"
-                        : "수업"}{" "}
-                    [{e.id}] {e.prompt}
-                    <br />
-                    {e.response} →{" "}
-                    {e.correct === null
-                      ? ""
-                      : e.correct
-                        ? "정답 · "
-                        : "오답 · "}
-                    {e.mark} · {e.model ?? "규칙 채점"}
-                    {e.quote && (
-                      <>
-                        <br />
-                        근거 · “{e.quote}”
-                      </>
-                    )}
-                    {e.note && (
-                      <>
-                        <br />
-                        {e.note}
-                      </>
-                    )}
-                  </p>
-                ),
-            )}
+            <LearningRecord room={room} s={s} diagnose={diagnose} />
           </details>
         ))}
       </section>
