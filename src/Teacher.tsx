@@ -7,10 +7,8 @@ import {
 import { LearningRecord } from "./LearningRecord.tsx";
 import {
   guiding,
-  classConceptualSummary,
-  studentClassBucket,
-  calculationFeedback,
 } from "./inquiry.ts";
+import { buildTeacherOverview } from "./teacherOverview.ts";
 import { LocalSettings } from "./LocalAI.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -21,7 +19,6 @@ import {
   assignmentGroup,
   stageProgress,
   openNext,
-  next,
   type Room,
 } from "./classroom.ts";
 import { statuses, rubricRevision } from "./engine.ts";
@@ -167,7 +164,22 @@ export function Teacher({
     })
     .sort((a, b) => priorities.indexOf(a.state) - priorities.indexOf(b.state));
   const review = toReview.length;
-  const changes = classConceptualSummary(room);
+  const overview = buildTeacherOverview(room);
+  const {
+    changes,
+    needsTeacherCheck,
+    studentProfiles,
+    progressCounts,
+    urgentStudents,
+    misconceptionStudents,
+    inProgressStudents,
+    postPendingStudents,
+    secondaryStudents,
+    transferIndices,
+    relapseCnt,
+    persistCnt,
+    classBriefingText,
+  } = overview;
   const [subTab, setSubTab] = useState<"students" | "analysis">("students");
   const [filter, setFilter] = useState<
     "all" | "misconception" | "progress" | "pending" | "check" | "transfer" | "missing"
@@ -189,192 +201,10 @@ export function Teacher({
   useEffect(() => {
     detailPaneRef.current?.scrollTo({ top: 0 });
   }, [selected, filter, room.name]);
-  const needsTeacherCheck = students
-    .map((st, i) => ({
-      i,
-      hasCheck:
-        st.step === 3 &&
-        [...st.log, ...(st.retest ? [st.retest] : [])].some(
-          (e) => e.verification === "교사 확인",
-        ),
-    }))
-    .filter((x) => x.hasCheck)
-    .map((x) => x.i);
-  const studentProfiles = students.map((st, i) => {
-    const submitted = st.step === 3;
-    const bucket = submitted ? studentClassBucket(room, st) : null;
-    const conceptState =
-      bucket === "추가 확인 필요" ? "판단 보류" : bucket;
-    const hasCheck = needsTeacherCheck.includes(i);
-    const confirmedIds = submitted
-      ? c.required.filter((id) => learningState(room, st, id, true) === statuses[0])
-      : [];
-    const suspectIds = submitted
-      ? c.required.filter((id) => {
-          const ls = learningState(room, st, id, true);
-          return ls === statuses[2] || ls === statuses[3];
-        })
-      : [];
-    const missingIds = submitted
-      ? c.required.filter((id) => learningState(room, st, id, true) !== statuses[0])
-      : c.required;
-    const inFollowup = submitted && !closed && !!next(st, c);
-    const isMisconception =
-      bucket === "오개념 재발" || bucket === "오개념 지속";
-    const isUrgent = submitted && (hasCheck || isMisconception);
-    const isInProgressOnly = submitted && !isUrgent && inFollowup;
-    const isPostPending =
-      submitted && !isUrgent && !inFollowup && conceptState === "판단 보류";
-    const isTransfer = submitted && bucket === "독립 적용 확인";
-    const rank = hasCheck
-      ? 0
-      : bucket === "오개념 재발"
-        ? 1
-        : bucket === "오개념 지속"
-          ? 2
-          : isPostPending
-            ? 3
-            : 99;
-    const calcIssues = submitted ? calculationFeedback(st) : [];
-    const hasCalcError =
-      calcIssues.length > 0 || st.log.some((e) => e.mark === "계산 실수");
-    const displayBadge = isInProgressOnly ? "후속 진행 중" : conceptState;
-    const progressLabel = !submitted
-      ? st.step
-        ? phases[st.step - 1] + " 진행 중"
-        : "예측 미제출"
-      : confirmedIds.length === c.required.length
-        ? `필수 ${c.required.length}/${c.required.length} 완료`
-        : inFollowup
-          ? `필수 ${confirmedIds.length}/${c.required.length} · 후속 진행 중`
-          : `필수 ${confirmedIds.length}/${c.required.length} · 확인 필요`;
-    const shortProgress = !submitted
-      ? st.step
-        ? phases[st.step - 1] + " 진행 중"
-        : "예측 미제출"
-      : confirmedIds.length === c.required.length
-        ? `필수 ${c.required.length}/${c.required.length} 완료`
-        : `필수 ${confirmedIds.length}/${c.required.length}`;
-    const quoteSnippet = st.explain.trim()
-      ? st.explain.trim().length > 34
-        ? st.explain.trim().slice(0, 34) + "…"
-        : st.explain.trim()
-      : "";
-    const calcNote = hasCalcError
-      ? `계산 실수 확인 필요${quoteSnippet ? ` (“${quoteSnippet}”)` : ""}`
-      : "";
-    const briefing = !submitted
-      ? "아직 설명을 제출하지 않았습니다."
-      : hasCheck
-        ? "AI 판단에 대한 교사 검토가 필요한 응답이 있어 원문 확인이 필요합니다."
-        : bucket === "오개념 재발"
-          ? `${suspectIds.map((id) => concepts[id].label).join("·")} 개념에서 교정 이후 오개념이 다시 나타났습니다.`
-          : bucket === "오개념 지속"
-            ? `${suspectIds.map((id) => concepts[id].label).join("·")} 오개념이 남아 있습니다${quoteSnippet ? ` (“${quoteSnippet}”)` : ""}.`
-            : isInProgressOnly
-              ? [
-                  confirmedIds.length > 0
-                    ? confirmedIds.map((id) => concepts[id].label).join("·") +
-                      " 확인 완료"
-                    : "",
-                  calcNote,
-                  `${missingIds.map((id) => concepts[id].label).join("·")} 후속 문항 확인 대기 중`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : conceptState === "판단 보류"
-                ? [
-                    calcNote,
-                    `후속 확인을 마쳤으나 ${missingIds.map((id) => concepts[id].label).join("·")} 이해 근거가 아직 부족합니다.`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : bucket === "독립 적용 확인"
-                  ? "독립 재확인에서 새로운 상황에 개념을 적용한 근거가 확인되었습니다."
-                  : bucket === "개념 수정"
-                    ? "관찰·후속 활동 후 기존 오개념을 스스로 수정한 근거가 확인되었습니다."
-                    : bucket === "후속 확인 도달"
-                      ? "초기 설명에서는 근거가 충분하지 않았으나, 후속 문항을 통해 필수 개념 이해 근거가 확인되었습니다."
-                      : `필수 개념 ${c.required.length}개 모두 초기 이해 근거가 확인되었습니다.`;
-    return {
-      s: st,
-      i,
-      submitted,
-      bucket,
-      conceptState,
-      displayBadge,
-      hasCheck,
-      hasCalcError,
-      confirmedIds,
-      suspectIds,
-      missingIds,
-      inFollowup,
-      isMisconception,
-      isUrgent,
-      isInProgressOnly,
-      isPostPending,
-      isTransfer,
-      rank,
-      progressLabel,
-      shortProgress,
-      briefing,
-    };
-  });
-  const urgentStudents = studentProfiles
-    .filter((p) => p.isUrgent)
-    .sort((x, y) => x.rank - y.rank || x.i - y.i);
-  const misconceptionStudents = studentProfiles.filter((p) => p.isMisconception);
-  const inProgressStudents = studentProfiles.filter((p) => p.isInProgressOnly);
-  const postPendingStudents = studentProfiles.filter((p) => p.isPostPending);
-  const secondaryStudents = closed ? postPendingStudents : inProgressStudents;
-  const transferIndices = studentProfiles
-    .filter((p) => p.isTransfer)
-    .map((p) => p.i);
-  const completedCount = studentProfiles.filter(
-    (p) => p.submitted && p.confirmedIds.length === c.required.length,
-  ).length;
-  const missingCount = students.length - a.submitted;
-  const relapseCnt = misconceptionStudents.filter(
-    (p) => p.bucket === "오개념 재발",
-  ).length;
-  const persistCnt = misconceptionStudents.filter(
-    (p) => p.bucket === "오개념 지속",
-  ).length;
-  const classBriefingText = (() => {
-    if (!a.submitted) {
-      return "아직 설명을 제출한 학생이 없습니다. ‘학급 분석 · 수업 설정’ 탭에서 수업 단계를 열어 시작하세요.";
-    }
-    const parts: string[] = [];
-    if (needsTeacherCheck.length > 0)
-      parts.push(`교사 확인 ${needsTeacherCheck.length}명`);
-    if (relapseCnt > 0) parts.push(`오개념 재발 ${relapseCnt}명`);
-    if (persistCnt > 0) parts.push(`오개념 지속 ${persistCnt}명`);
-    const secTail = closed
-      ? postPendingStudents.length > 0
-        ? ` 근거 미도달 ${postPendingStudents.length}명은 보충 과제로 확인하세요.`
-        : ""
-      : inProgressStudents.length > 0
-        ? ` 나머지 ${inProgressStudents.length}명은 후속 문항을 진행 중입니다.`
-        : "";
-    if (urgentStudents.length > 0) {
-      const names = urgentStudents
-        .slice(0, 3)
-        .map((p) => nameOf(p.i))
-        .join("·");
-      const tail =
-        urgentStudents.length > 3
-          ? ` 외 ${urgentStudents.length - 3}명`
-          : "";
-      return `먼저 지도할 학생은 ${urgentStudents.length}명(${names}${tail} · ${parts.join(", ")})입니다.${secTail}`;
-    }
-    if (closed && postPendingStudents.length > 0) {
-      return `오개념·교사 확인 대상은 없으며, 근거 미도달 ${postPendingStudents.length}명이 보충 대상입니다.`;
-    }
-    if (inProgressStudents.length > 0) {
-      return `현재 오개념이나 교사 검토 대상은 없으며, ${inProgressStudents.length}명이 후속 문항을 진행 중입니다.`;
-    }
-    return `제출자 ${a.submitted}명 모두 필수 개념 이해 근거가 확인되었습니다.`;
-  })();
+  const completedCount = progressCounts.completed;
+  const missingCount = progressCounts.missing;
+  const secondaryIsPending =
+    closed || (postPendingStudents.length > 0 && inProgressStudents.length === 0);
   const bucketTone = (label: string | null) =>
     label === "오개념 재발" || label === "오개념 지속"
       ? "tone-alert"
@@ -499,36 +329,52 @@ export function Teacher({
               {closed ? "수업 종료 · 요약" : `${phases[phase]} 단계 · 핵심 브리핑`}
             </span>
             <span className="briefing-progress-text">
-              완료 {completedCount} · {closed ? "근거 미도달" : "후속 진행 중"}{" "}
-              {secondaryStudents.length} · 오개념·검토 {urgentStudents.length} ·
-              미제출 {missingCount} / 전체 {students.length}명
+              완료 {progressCounts.completed} ·{" "}
+              {progressCounts.pending > 0
+                ? `근거 미도달 ${progressCounts.pending} · `
+                : ""}
+              {!closed || progressCounts.inProgress > 0
+                ? `후속 진행 중 ${progressCounts.inProgress} · `
+                : ""}
+              오개념·검토 {progressCounts.urgent} · 미제출{" "}
+              {progressCounts.missing} / 전체 {students.length}명
             </span>
           </div>
           <p className="briefing-line">{classBriefingText}</p>
           <div
             className="progress-bar-track"
             role="img"
-            aria-label={`학급 진행도: 완료 ${completedCount}명, 오개념·검토 ${urgentStudents.length}명, ${closed ? "근거 미도달" : "후속 진행 중"} ${secondaryStudents.length}명, 미제출 ${missingCount}명`}
+            aria-label={`학급 진행도: 완료 ${progressCounts.completed}명, 오개념·검토 ${progressCounts.urgent}명, 근거 미도달 ${progressCounts.pending}명, 후속 진행 중 ${progressCounts.inProgress}명, 미제출 ${progressCounts.missing}명`}
           >
-            {completedCount > 0 && (
+            {progressCounts.completed > 0 && (
               <span
                 className="seg seg-done"
-                style={{ width: `${(completedCount / students.length) * 100}%` }}
-              />
-            )}
-            {urgentStudents.length > 0 && (
-              <span
-                className="seg seg-urgent"
                 style={{
-                  width: `${(urgentStudents.length / students.length) * 100}%`,
+                  width: `${(progressCounts.completed / students.length) * 100}%`,
                 }}
               />
             )}
-            {secondaryStudents.length > 0 && (
+            {progressCounts.urgent > 0 && (
               <span
-                className={closed ? "seg seg-pending" : "seg seg-progress"}
+                className="seg seg-urgent"
                 style={{
-                  width: `${(secondaryStudents.length / students.length) * 100}%`,
+                  width: `${(progressCounts.urgent / students.length) * 100}%`,
+                }}
+              />
+            )}
+            {progressCounts.pending > 0 && (
+              <span
+                className="seg seg-pending"
+                style={{
+                  width: `${(progressCounts.pending / students.length) * 100}%`,
+                }}
+              />
+            )}
+            {progressCounts.inProgress > 0 && (
+              <span
+                className="seg seg-progress"
+                style={{
+                  width: `${(progressCounts.inProgress / students.length) * 100}%`,
                 }}
               />
             )}
@@ -556,17 +402,31 @@ export function Teacher({
             type="button"
             className={
               "kpi-card " +
-              (closed ? "tone-pending" : "tone-progress") +
+              (secondaryIsPending ? "tone-pending" : "tone-progress") +
               (secondaryStudents.length === 0 ? " is-empty" : " has-highlight") +
-              (filter === (closed ? "pending" : "progress") ? " active" : "")
+              (filter === (secondaryIsPending ? "pending" : "progress")
+                ? " active"
+                : "")
             }
-            onClick={() => jumpFilter(closed ? "pending" : "progress")}
+            onClick={() =>
+              jumpFilter(secondaryIsPending ? "pending" : "progress")
+            }
           >
             <span className="kpi-label">
-              {closed ? "근거 미도달" : "후속 진행 중"}
+              {secondaryIsPending
+                ? "근거 미도달"
+                : postPendingStudents.length > 0
+                  ? "진행 · 미도달"
+                  : "후속 진행 중"}
             </span>
             <strong>{secondaryStudents.length}명</strong>
-            <small>{closed ? "보충 과제 확인 대상" : "후속 문항 풀이 대기"}</small>
+            <small>
+              {secondaryIsPending
+                ? "추가 확인·보충 대상"
+                : postPendingStudents.length > 0
+                  ? `진행 ${inProgressStudents.length} · 미도달 ${postPendingStudents.length}`
+                  : "후속 문항 풀이 대기"}
+            </small>
           </button>
           <button
             type="button"
@@ -748,10 +608,16 @@ export function Teacher({
                 {(
                   [
                     ["all", `전체 ${students.length}`],
-                    [
-                      closed ? "pending" : "progress",
-                      `${closed ? "근거 미도달" : "후속 진행 중"} ${secondaryStudents.length}`,
-                    ],
+                    ...(inProgressStudents.length > 0 || !closed
+                      ? ([
+                          ["progress", `후속 진행 중 ${inProgressStudents.length}`],
+                        ] as const)
+                      : []),
+                    ...(postPendingStudents.length > 0 || closed
+                      ? ([
+                          ["pending", `근거 미도달 ${postPendingStudents.length}`],
+                        ] as const)
+                      : []),
                     ["misconception", `오개념 ${misconceptionStudents.length}`],
                     ["check", `교사 확인 ${needsTeacherCheck.length}`],
                     ["transfer", `독립 적용 ${transferIndices.length}`],

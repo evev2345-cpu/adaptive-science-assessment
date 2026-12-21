@@ -11,6 +11,7 @@ import {
   conceptTrajectory,
   classConceptualSummary,
 } from "../src/inquiry.ts";
+import { buildTeacherOverview } from "../src/teacherOverview.ts";
 
 const stdRows = [{ v: 3, r: 6 }, { v: 6, r: 6 }];
 const bothRows = [{ v: 3, r: 6 }, { v: 6, r: 6 }, { v: 6, r: 12 }];
@@ -545,4 +546,95 @@ test("7상태 정식 분리 · 후속 확인 도달, 최소 확인 기준(min>=2
   assert.deepEqual(sum.buckets.find((b) => b.label === "개념 수정")?.members, [1]);
   assert.equal(sum.buckets.find((b) => b.label === "초기 이해 확인")?.count, 1);
   assert.deepEqual(sum.buckets.find((b) => b.label === "초기 이해 확인")?.members, [2]);
+});
+
+test("교사 개요 집계 P0 회귀 · 후속 소진 누락 방지, 진행도 상호배타 합계, 오개념 실제 응답 인용", () => {
+  // P0-1: 수업 3단계(!closed)에서 근거 부족 상태로 후속 한도(max=1) 소진한 1명 학급
+  const r1 = makeRoom("P0-1", false);
+  r1.phase = 3;
+  r1.config = { required: ["resistance"], min: 1, max: 1 };
+  const s1 = blank();
+  s1.step = 3;
+  s1.explain = "잘 모르겠어요";
+  s1.log = [
+    { id: "current", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "voltage", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "resistance", prompt: "설명", stage: "설명", response: "잘 모르겠어요", correct: null, mark: "근거 부족" },
+    { id: "data", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "apply", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "resistance", prompt: "후속1", response: "모르겠다", correct: null, mark: "근거 부족" },
+  ];
+  r1.students = [s1];
+  const ov1 = buildTeacherOverview(r1);
+  assert.equal(ov1.progressCounts.pending, 1);
+  assert.equal(ov1.progressCounts.completed, 0);
+  assert.equal(
+    ov1.progressCounts.completed +
+      ov1.progressCounts.urgent +
+      ov1.progressCounts.pending +
+      ov1.progressCounts.inProgress +
+      ov1.progressCounts.missing,
+    1,
+  );
+  assert.ok(!ov1.classBriefingText.includes("모두 필수 개념 이해 근거가 확인되었습니다"));
+  assert.ok(ov1.classBriefingText.includes("근거 미도달 1명"));
+
+  // P0-2: 근거 부족 -> 교사 확인 -> 근거 있음 (진행도 막대 상호배타 합계 === 1)
+  const r2 = makeRoom("P0-2", false);
+  r2.phase = 3;
+  r2.config = { required: ["voltage"], min: 1, max: 3 };
+  const s2 = blank();
+  s2.step = 3;
+  s2.choice = predictions[0];
+  s2.explain = "잘 모르겠어요";
+  s2.log = [
+    { id: "current", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "voltage", prompt: "설명", stage: "설명", response: "잘 모르겠어요", correct: null, mark: "근거 부족" },
+    { id: "resistance", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "data", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "apply", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "voltage", prompt: "후속1", response: "3배 · 이유 · 애매함", correct: true, mark: "근거 부족", verification: "교사 확인" },
+    { id: "voltage", prompt: "후속2", response: "3배 · 이유 · 전압과 전류는 비례해요", quote: "전압과 전류는 비례해요", correct: true, mark: "근거 있음" },
+  ];
+  r2.students = [s2];
+  const ov2 = buildTeacherOverview(r2);
+  assert.equal(ov2.needsTeacherCheck.length, 1);
+  assert.equal(ov2.progressCounts.urgent, 1);
+  assert.equal(ov2.progressCounts.completed, 0);
+  assert.equal(
+    ov2.progressCounts.completed +
+      ov2.progressCounts.urgent +
+      ov2.progressCounts.pending +
+      ov2.progressCounts.inProgress +
+      ov2.progressCounts.missing,
+    1,
+  );
+
+  // P0-3: 초기 설명 "잘 모르겠어요" + 후속 오개념 "저항과 전류는 비례한다" -> 실제 오개념 응답 인용
+  const r3 = makeRoom("P0-3", false);
+  r3.phase = 3;
+  r3.config = { required: ["resistance"], min: 1, max: 3 };
+  const s3 = blank();
+  s3.step = 3;
+  s3.explain = "잘 모르겠어요";
+  s3.log = [
+    { id: "current", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "voltage", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "resistance", prompt: "설명", stage: "설명", response: "잘 모르겠어요", correct: null, mark: "근거 부족" },
+    { id: "data", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "apply", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "resistance", prompt: "후속1", response: "2배 · 저항이 커질수록 전류도 커진다 · 저항과 전류는 비례한다", quote: "저항과 전류는 비례한다", correct: false, mark: "개념 오류 의심" },
+  ];
+  r3.students = [s3];
+  const ov3 = buildTeacherOverview(r3);
+  assert.ok(ov3.studentProfiles[0].briefing.includes("저항과 전류는 비례한다"));
+  assert.ok(!ov3.studentProfiles[0].briefing.includes("잘 모르겠어요"));
+
+  // P0-3b: 근거 텍스트를 특정할 수 없으면 인용 생략 (초기 설명 오인용 금지)
+  const s3b = structuredClone(s3);
+  s3b.log[5] = { id: "resistance", prompt: "후속1", response: "", correct: false, mark: "개념 오류 의심" };
+  r3.students = [s3b];
+  const ov3b = buildTeacherOverview(r3);
+  assert.ok(!ov3b.studentProfiles[0].briefing.includes("잘 모르겠어요"));
+  assert.ok(!ov3b.studentProfiles[0].briefing.includes("(“"));
 });
