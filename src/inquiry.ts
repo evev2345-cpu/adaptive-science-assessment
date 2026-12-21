@@ -141,6 +141,7 @@ export function excerpt(s: Student, id: Id) {
 
 export const trajectoryStates = [
   "초기 이해 확인",
+  "후속 확인 도달",
   "개념 수정",
   "독립 적용 확인",
   "오개념 지속",
@@ -276,8 +277,6 @@ export function conceptTrajectory(
       } else if (hadPriorError) {
         if (!correctionStep) correctionStep = st;
         else if (!transferStep && st !== correctionStep) transferStep = st;
-      } else if (firstValidIdx < idx && !transferStep) {
-        transferStep = st;
       }
     }
   });
@@ -350,8 +349,8 @@ export function conceptTrajectory(
     };
   }
 
-  // 5. Initial understanding confirmed (no misconception observed, current state achieved).
-  if (currentState === statuses[0] && firstValidIdx >= 0) {
+  // 5a. Initial understanding confirmed (valid evidence from the initial step, no misconception, min threshold met).
+  if (currentState === statuses[0] && firstValidIdx === 0) {
     return {
       id,
       outcome: "초기 이해 확인",
@@ -359,6 +358,19 @@ export function conceptTrajectory(
       after: graded[firstValidIdx].quote || undefined,
       steps,
       summary: "오개념 없이 처음부터 타당한 이해 근거를 제시했습니다.",
+    };
+  }
+
+  // 5b. Follow-up confirmation reached (initial explanation was insufficient/unreadable without misconception, later confirmed via follow-up).
+  if (currentState === statuses[0] && firstValidIdx > 0) {
+    return {
+      id,
+      outcome: "후속 확인 도달",
+      currentState,
+      after: graded[firstValidIdx].quote || undefined,
+      steps,
+      summary:
+        "초기 설명에서는 근거가 충분하지 않았으나, 후속 문항에서 이해 근거가 확인되었습니다.",
     };
   }
 
@@ -383,6 +395,7 @@ export function conceptualChanges(room: Room, s: Student): ConceptTrajectory[] {
 
 export const classBuckets = [
   "초기 이해 확인",
+  "후속 확인 도달",
   "개념 수정",
   "독립 적용 확인",
   "오개념 지속",
@@ -391,6 +404,9 @@ export const classBuckets = [
 ] as const;
 export type ClassBucket = (typeof classBuckets)[number];
 
+// Mutually exclusive student-level representative bucket priority:
+// 1. 오개념 재발 -> 2. 오개념 지속 -> 3. 추가 확인 필요(판단 보류)
+// -> 4. 독립 적용 확인 -> 5. 개념 수정 -> 6. 후속 확인 도달 -> 7. 초기 이해 확인
 export function studentClassBucket(room: Room, s: Student): ClassBucket {
   const tracks = conceptualChanges(room, s);
   if (tracks.some((t) => t.outcome === "오개념 재발")) return "오개념 재발";
@@ -398,6 +414,7 @@ export function studentClassBucket(room: Room, s: Student): ClassBucket {
   if (tracks.some((t) => t.outcome === "판단 보류")) return "추가 확인 필요";
   if (tracks.some((t) => t.outcome === "독립 적용 확인")) return "독립 적용 확인";
   if (tracks.some((t) => t.outcome === "개념 수정")) return "개념 수정";
+  if (tracks.some((t) => t.outcome === "후속 확인 도달")) return "후속 확인 도달";
   return "초기 이해 확인";
 }
 

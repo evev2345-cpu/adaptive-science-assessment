@@ -287,7 +287,7 @@ test("개념 변화 7대 상태 전이 및 학급 상호배타 집계 검증", (
   assert.equal(t3.outcome, "개념 수정");
   assert.equal(t3.currentState, "이해 근거 확보");
 
-  // 4. 정답 선택 -> 근거 부족 -> 근거 확보 (오개념 없으므로 초기 이해 확인)
+  // 4. 정답 선택 -> 근거 부족 -> 근거 확보 (초기 설명은 근거 부족이었으므로 후속 확인 도달)
   const r4 = makeRoom("전이4", false);
   r4.config = { required: ["voltage"], min: 1, max: 4 };
   const s4 = r4.students[0];
@@ -297,7 +297,7 @@ test("개념 변화 7대 상태 전이 및 학급 상호배타 집계 검증", (
     mk("voltage", "근거 부족", "그냥 두 배 같아요"),
     mk("voltage", "근거 있음", "저항이 같을 때 전압 3배면 전류도 3배예요"),
   ];
-  assert.equal(conceptTrajectory(r4, s4, "voltage").outcome, "초기 이해 확인");
+  assert.equal(conceptTrajectory(r4, s4, "voltage").outcome, "후속 확인 도달");
 
   // 5. 힌트 후 정답(연습) -> 독립 재확인 실패
   const r5 = makeRoom("전이5", false);
@@ -313,7 +313,7 @@ test("개념 변화 7대 상태 전이 및 학급 상호배타 집계 검증", (
   assert.equal(t5.outcome, "판단 보류");
   assert.ok(t5.summary.includes("힌트 연습은 맞혔으나"));
 
-  // 6. 판독 불가 -> 정상 응답
+  // 6. 판독 불가 -> 정상 응답 (초기 판독 불가 이후 후속에서 첫 근거 확보 -> 후속 확인 도달)
   const r6 = makeRoom("전이6", false);
   r6.config = { required: ["voltage"], min: 1, max: 4 };
   const s6 = r6.students[0];
@@ -323,7 +323,7 @@ test("개념 변화 7대 상태 전이 및 학급 상호배타 집계 검증", (
     mk("voltage", "판독 불가", "???"),
     mk("voltage", "근거 있음", "전압 3배면 전류도 3배예요"),
   ];
-  assert.equal(conceptTrajectory(r6, s6, "voltage").outcome, "초기 이해 확인");
+  assert.equal(conceptTrajectory(r6, s6, "voltage").outcome, "후속 확인 도달");
 
   // 7. 수업 종료 -> 미확인 유지
   const r7 = makeRoom("전이7", false);
@@ -432,4 +432,117 @@ test("후속 문항 · 정답·이유 일치 시 자연스러운 구어체·제�
     weakModel,
   );
   assert.equal(contra.mark, "개념 오류 의심");
+});
+
+test("7상태 정식 분리 · 후속 확인 도달, 최소 확인 기준(min>=2), 혼합 개념 대표 상태 및 상호배타 집계", () => {
+  const mk = (
+    id: "voltage" | "resistance" | "data",
+    mark: "근거 있음" | "개념 오류 의심" | "근거 부족" | "판독 불가",
+    quote: string,
+  ) => ({
+    id,
+    prompt: "문항",
+    response: quote,
+    quote,
+    correct: mark === "근거 있음" ? true : mark === "개념 오류 의심" ? false : null,
+    mark,
+  });
+
+  // A. 초기 오개념 -> 후속 근거 확보 = 개념 수정 (후속 확인 도달과 명확 구분)
+  const rA = makeRoom("A", false);
+  rA.config = { required: ["resistance"], min: 1, max: 4 };
+  const sA = rA.students[0];
+  sA.step = 3;
+  sA.log = [
+    mk("resistance", "개념 오류 의심", "저항이 커지면 전류도 커진다"),
+    mk("resistance", "근거 있음", "같은 전압에서 저항 2배면 전류는 절반이다"),
+  ];
+  assert.equal(conceptTrajectory(rA, sA, "resistance").outcome, "개념 수정");
+
+  // B. 후속 근거 확보 -> 이후 오개념 발생 = 오개념 재발
+  const rB = makeRoom("B", false);
+  rB.config = { required: ["resistance"], min: 1, max: 4 };
+  const sB = rB.students[0];
+  sB.step = 3;
+  sB.log = [
+    mk("resistance", "근거 부족", "잘 모르겠어요"),
+    mk("resistance", "근거 있음", "저항이 2배면 전류는 절반이다"),
+    mk("resistance", "개념 오류 의심", "저항이 3배면 전류도 3배다"),
+  ];
+  assert.equal(conceptTrajectory(rB, sB, "resistance").outcome, "오개념 재발");
+
+  // C. 최소 확인 기준 min = 2 검증
+  const rMin2 = makeRoom("Min2", false);
+  rMin2.config = { required: ["voltage"], min: 2, max: 4 };
+  // C-1: 초기 근거 부족 -> 후속 1회 근거 있음 (1/2 미충족 -> 판단 보류)
+  const sC1 = rMin2.students[0];
+  sC1.step = 3;
+  sC1.choice = predictions[0];
+  sC1.log = [
+    mk("voltage", "근거 부족", "그냥요"),
+    mk("voltage", "근거 있음", "전압 3배면 전류 3배"),
+  ];
+  assert.equal(conceptTrajectory(rMin2, sC1, "voltage").outcome, "판단 보류");
+
+  // C-2: 초기 근거 부족 -> 후속 2회 근거 있음 (2/2 충족 -> 후속 확인 도달, 독립 적용 확인 오분류 금지)
+  const sC2 = rMin2.students[1];
+  sC2.step = 3;
+  sC2.choice = predictions[0];
+  sC2.log = [
+    mk("voltage", "근거 부족", "그냥요"),
+    mk("voltage", "근거 있음", "전압 3배면 전류 3배"),
+    mk("voltage", "근거 있음", "전압 2배면 전류 2배"),
+  ];
+  assert.equal(conceptTrajectory(rMin2, sC2, "voltage").outcome, "후속 확인 도달");
+
+  // C-3: 초기 근거 있음 -> 후속 1회 근거 있음 (2/2 충족, 초기부터 근거 있음 -> 초기 이해 확인)
+  const sC3 = rMin2.students[2];
+  sC3.step = 3;
+  sC3.choice = predictions[0];
+  sC3.log = [
+    mk("voltage", "근거 있음", "저항 일정 시 전압 2배면 전류 2배"),
+    mk("voltage", "근거 있음", "전압 3배면 전류 3배"),
+  ];
+  assert.equal(conceptTrajectory(rMin2, sC3, "voltage").outcome, "초기 이해 확인");
+
+  // D. 여러 개념에서 서로 다른 변화 상태를 가진 학생의 대표 상태 우선순위 + 학급 상호배타 집계
+  const rMix = makeRoom("Mix", false);
+  rMix.config = { required: ["voltage", "resistance"], min: 1, max: 4 };
+  // 학생 0: voltage 초기 이해 확인 + resistance 후속 확인 도달 -> 대표 상태 '후속 확인 도달'
+  const m0 = rMix.students[0];
+  m0.step = 3;
+  m0.choice = predictions[0];
+  m0.log = [
+    mk("voltage", "근거 있음", "전압 2배면 전류 2배"),
+    mk("resistance", "근거 부족", "모르겠어요"),
+    mk("resistance", "근거 있음", "저항 2배면 전류 절반"),
+  ];
+  // 학생 1: voltage 후속 확인 도달 + resistance 개념 수정 -> 대표 상태 '개념 수정'
+  const m1 = rMix.students[1];
+  m1.step = 3;
+  m1.choice = predictions[0];
+  m1.log = [
+    mk("voltage", "근거 부족", "글쎄요"),
+    mk("voltage", "근거 있음", "전압 3배면 전류 3배"),
+    mk("resistance", "개념 오류 의심", "저항 커지면 전류 커짐"),
+    mk("resistance", "근거 있음", "저항 2배면 전류 절반"),
+  ];
+  // 학생 2: voltage 초기 이해 확인 + resistance 초기 이해 확인 -> 대표 상태 '초기 이해 확인'
+  const m2 = rMix.students[2];
+  m2.step = 3;
+  m2.choice = predictions[0];
+  m2.log = [
+    mk("voltage", "근거 있음", "전압 2배면 전류 2배"),
+    mk("resistance", "근거 있음", "저항 2배면 전류 절반"),
+  ];
+  const sum = classConceptualSummary(rMix);
+  assert.equal(sum.submitted, 3);
+  assert.equal(sum.buckets.length, 7);
+  assert.equal(sum.buckets.reduce((a, b) => a + b.count, 0), 3);
+  assert.equal(sum.buckets.find((b) => b.label === "후속 확인 도달")?.count, 1);
+  assert.deepEqual(sum.buckets.find((b) => b.label === "후속 확인 도달")?.members, [0]);
+  assert.equal(sum.buckets.find((b) => b.label === "개념 수정")?.count, 1);
+  assert.deepEqual(sum.buckets.find((b) => b.label === "개념 수정")?.members, [1]);
+  assert.equal(sum.buckets.find((b) => b.label === "초기 이해 확인")?.count, 1);
+  assert.deepEqual(sum.buckets.find((b) => b.label === "초기 이해 확인")?.members, [2]);
 });

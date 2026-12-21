@@ -293,7 +293,9 @@ export function Teacher({
                   ? "독립 재확인에서 새로운 상황에 개념을 적용한 근거가 확인되었습니다."
                   : bucket === "개념 수정"
                     ? "관찰·후속 활동 후 기존 오개념을 스스로 수정한 근거가 확인되었습니다."
-                    : `필수 개념 ${c.required.length}개 모두 초기 이해 근거가 확인되었습니다.`;
+                    : bucket === "후속 확인 도달"
+                      ? "초기 설명에서는 근거가 충분하지 않았으나, 후속 문항을 통해 필수 개념 이해 근거가 확인되었습니다."
+                      : `필수 개념 ${c.required.length}개 모두 초기 이해 근거가 확인되었습니다.`;
     return {
       s: st,
       i,
@@ -1417,7 +1419,7 @@ export function Teacher({
         <section aria-label="학급 개념 변화 분포">
           <details>
             <summary>
-              학급 개념 변화 분포 (6상태 전체 · 제출자 {changes.submitted}명)
+              학급 개념 변화 분포 (7상태 전체 · 제출자 {changes.submitted}명)
             </summary>
             <p>
               설명 제출자 기준 · 학생 1명당 가장 우선 확인이 필요한 1개 범주에

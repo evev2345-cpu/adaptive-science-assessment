@@ -112,28 +112,17 @@ export function LearningRecord({
           {conceptualChanges(room, s).length > 0 && (
             <div className="reflection">
               <h4>개념 변화 추적</h4>
-              {conceptualChanges(room, s).map((tr) => {
-                const lateConfirm =
-                  tr.outcome === "초기 이해 확인" &&
-                  tr.steps.length > 1 &&
-                  tr.steps[0].mark !== "근거 있음";
-                return (
-                  <div key={tr.id}>
-                    <b>
-                      {concepts[tr.id].label} ·{" "}
-                      {lateConfirm ? "후속 확인 도달" : tr.outcome}
-                    </b>
-                    {tr.before && <p>이전 생각 · {tr.before}</p>}
-                    {tr.after && <p>수업 근거 · {tr.after}</p>}
-                    {tr.transfer && <p>독립·추가 적용 · {tr.transfer}</p>}
-                    <small>
-                      {lateConfirm
-                        ? "초기 설명에서는 근거가 부족했으나, 후속 문항에서 이해 근거가 확인되었습니다."
-                        : tr.summary}
-                    </small>
-                  </div>
-                );
-              })}
+              {conceptualChanges(room, s).map((tr) => (
+                <div key={tr.id}>
+                  <b>
+                    {concepts[tr.id].label} · {tr.outcome}
+                  </b>
+                  {tr.before && <p>이전 생각 · {tr.before}</p>}
+                  {tr.after && <p>수업 근거 · {tr.after}</p>}
+                  {tr.transfer && <p>독립·추가 적용 · {tr.transfer}</p>}
+                  <small>{tr.summary}</small>
+                </div>
+              ))}
             </div>
           )}
           {focus && (
