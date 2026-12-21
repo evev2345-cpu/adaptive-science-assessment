@@ -152,3 +152,52 @@ test("전체 설명만 저장된 경우 관련 문장 한 곳만 인용", () => 
   e.response = s.explain += " 아니, 저항이 커지면 전류는 줄어든다.";
   assert.equal(run(room).lead, null);
 });
+
+for (const tail of [
+  "아니 전압이랑 헷갈려서 틀렸어.",
+  "실험해 보니 결과가 달랐다.",
+  "근데 내가 헷갈렸다.",
+  "그건 내 옛날 생각이다.",
+  "전압으로 착각했어요.",
+  "전압이랑 혼동했어.",
+  "앞에서 한 말은 잘못 썼어.",
+  "관찰하니 예상과 달라요.",
+]) {
+  test("번복·불확실성은 현재 주장 집계에서 보류 · " + tail, () => {
+    const r = sample(),
+      s = r.students[0];
+    s.explain += ". " + tail;
+    assert.equal(run(r).groups.R.length, 1);
+    assert.equal(run(r).lead, null);
+  });
+}
+test("다른 변인의 독립 설명은 허용하고 예측 뒤 명시한 설명은 설명으로 인용", () => {
+  const r = sample(),
+    s = r.students[0];
+  const e = s.log.find((x) => x.id === "resistance")!;
+  s.explain = "두 전압의 크기가 다르다. " + s.explain;
+  s.reason = "모르겠어요";
+  s.log.unshift({ ...e, stage: "예측", response: s.reason, mark: "근거 부족" });
+  const row = run(r).groups.R.find((x) => x.student === 1);
+  assert.equal(row?.stage, "설명");
+  assert.equal(row?.quote, e.response);
+  assert.equal(row?.repeat, false);
+  assert.deepEqual(
+    buildTeacherOverview(r)
+      .studentProfiles[0].tracks.find((t) => t.id === "resistance")
+      ?.steps.map((x) => x.phase),
+    ["예측", "설명"],
+  );
+  const q = bank.resistance[0];
+  s.log.push(mock.check(q, q.wrong, q.trap));
+  const later = run(r).groups.R.find((x) => x.student === 1);
+  assert.equal(later?.stage, "후속");
+  assert.equal(later?.repeat, true);
+});
+test("최신 예측은 설명 또는 후속으로 승격하지 않음", () => {
+  const r = sample(),
+    s = r.students[0],
+    q = bank.resistance[0];
+  s.log.push({ ...mock.check(q, q.wrong, q.trap), stage: "예측" });
+  assert.equal(run(r).lead, null);
+});

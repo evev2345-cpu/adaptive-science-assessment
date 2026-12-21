@@ -1027,7 +1027,12 @@ export function Teacher({
           </table>
         </div>
       </section>
-      <ClassBriefing room={room} overview={overview} focus={review ? focus.id : undefined} />
+      <ClassBriefing
+        room={room}
+        overview={overview}
+        focus={review ? focus.id : undefined}
+        openStudent={openStudent}
+      />
       {!closed && <LocalSettings room={room} save={save} />}
       {!closed && room.model && (
         <ClassReview key={room.model} room={room} diagnose={diagnose} />

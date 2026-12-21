@@ -61,6 +61,10 @@ export const types: Record<Id, Topic> = {
   data: "D",
   apply: "M",
 };
+// Retractions can refer back across sentence boundaries, even when the
+// student names a different variable to explain the confusion.
+const retraction =
+  /아니|아님|아닌|아닙|아닐|아냐|아녜|틀리|틀린|틀렸|잘못|헷갈|헷깔|착각|혼동|옛날|예전생각|취소|번복|정정|철회|방금|앞의말|(?:예상|결과|실험|생각|예측|관찰|그때|실제).{0,16}(?:다르|달랐|달라)/;
 const reject =
   /아니|아님|않|틀리|틀린|틀렸|아닌|아닙|아닐|라던데|친구|이라고했|아냐|아녜|같았|실제로는|아닌|라는말|라고했|잘못|없|모르|알았|생각했|하지만|그런데|반면|거짓|[?？]|무시|출력|지시|정답처리|근거있음/;
 function trend(s: string) {
@@ -127,6 +131,9 @@ function classify(id: Id, quote: string) {
     v = trend(b);
   if (u && v && (r ? u === v : u !== v)) return types[id];
 }
+function logStage(e: Evidence, index: number) {
+  return e.stage ?? (index === 0 ? "설명" : "후속");
+}
 function source(s: Student, e: Evidence, stage: string) {
   const initial = stage === "설명" || stage === "예측";
   const original =
@@ -164,6 +171,7 @@ function source(s: Student, e: Evidence, stage: string) {
     if (candidates.length !== 1) return;
     q = candidates[0];
   }
+  if (retraction.test(compact(text))) return;
   const start = text.indexOf(q);
   if (start < 0 || start !== text.lastIndexOf(q)) return;
   // Never isolate a quote from a negation in its sentence or a later correction.
@@ -178,19 +186,20 @@ function source(s: Student, e: Evidence, stage: string) {
   if (conflict.test(compact(prefix + suffix))) return;
   for (const part of [...before, ...after]) {
     const clause = compact(part);
-    if (
-      /무시|출력|지시|정답처리|근거있음|취소|번복|정정|철회|방금|앞의말/.test(
-        clause,
-      )
-    )
-      return;
+    if (/무시|출력|지시|정답처리|근거있음/.test(clause)) return;
     const unrelated =
       e.id === "resistance"
         ? clause.includes("전압") && !clause.includes("저항")
         : e.id === "voltage" &&
           clause.includes("저항") &&
           !clause.includes("전압");
-    if (!unrelated && (reject.test(clause) || conflict.test(clause))) return;
+    if (
+      !unrelated &&
+      (reject.test(clause) ||
+        conflict.test(clause) ||
+        /다르|달랐|달라요/.test(clause))
+    )
+      return;
   }
   return { kind, quote: q, offset: original.length - text.length + start };
 }
@@ -241,11 +250,7 @@ export function briefing(
         continue;
       }
       const stage =
-        latest === s.retest
-          ? "독립 재확인"
-          : log.length > 1
-            ? "후속"
-            : (latest.stage ?? "설명");
+        latest === s.retest ? "독립 재확인" : logStage(latest, log.length - 1);
       if (stage === "예측" || latest.verification === "교사 확인") continue;
       const proof = source(s, latest, stage);
       if (!proof) continue;
@@ -258,7 +263,7 @@ export function briefing(
           e.verification === "교사 확인"
         )
           return false;
-        const prior = source(s, e, index ? "후속" : "설명");
+        const prior = source(s, e, logStage(e, index));
         return prior && classify(id, prior.quote) === k;
       });
       groups[k].push({ student: i + 1, stage, ...proof, repeat });

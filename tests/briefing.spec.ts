@@ -30,7 +30,8 @@ test("교사만 발문 선택 · 집계만 전송 · 실패 시 기본 질문 �
   await page.getByText("교사 대시보드").click();
   await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   await expect(panel).toContainText("2명");
-  await panel.locator("summary").click();
+  await expect(panel.locator("h3")).toContainText("2명 / 제출 2명");
+  await panel.getByText(/2명 근거 보기/).click();
   await expect(panel.getByText("“저항이 커지면 전류도 커진다”")).toHaveCount(2);
   let calls = 0;
   await page.route("**/api/local/briefing", async (route) => {
@@ -63,6 +64,10 @@ test("교사만 발문 선택 · 집계만 전송 · 실패 시 기본 질문 �
     },
   });
   expect(bad.status()).toBe(400);
+  await panel.getByRole("button", { name: "학생 02" }).click();
+  await expect(
+    page.locator("#student-1[open] .student-detail-panel"),
+  ).toBeVisible();
 });
 
 test("종료 전후 한 곳에서 공통 근거와 지도 자료 표시", async ({ page }) => {
@@ -121,4 +126,13 @@ test("동률 주제와 인원은 본문에서 확인하고 모델 선택은 보�
   const p = page.locator("#feedback").getByText(/공동 최다/);
   await expect(p).toContainText(/저항과 전류.*2명.*전압과 전류.*2명/);
   await expect(page.getByText("Gemma로 발문 선택")).toHaveCount(0);
+  await expect(
+    page.locator("#feedback summary").filter({ hasText: "추가로 살펴볼" }),
+  ).toContainText("저항과 전류");
+  const group = page
+    .locator("#feedback details")
+    .filter({ hasText: "저항과 전류가 같은 방향" });
+  await group.locator("summary").click();
+  await group.getByRole("button", { name: "학생 01" }).click();
+  await expect(page.locator("#student-0[open]")).toBeVisible();
 });

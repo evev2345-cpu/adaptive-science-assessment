@@ -229,7 +229,7 @@ export function conceptTrajectory(
   }
   for (const e of followUps) {
     steps.push({
-      phase: "후속",
+      phase: e.stage ?? "후속",
       prompt: e.prompt,
       quote: quoteOf(e),
       mark: e.mark,

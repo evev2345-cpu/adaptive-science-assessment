@@ -86,7 +86,9 @@ export function ClassBriefing({
   room,
   overview,
   focus,
+  openStudent,
 }: {
+  openStudent: (index: number) => void;
   focus?: Id;
   room: Room;
   overview: ReturnType<typeof buildTeacherOverview>;
@@ -100,6 +102,7 @@ export function ClassBriefing({
         overview.studentProfiles.filter((p) => p.suspectIds.includes(id))
           .length >= 2),
   );
+  const submitted = overview.studentProfiles.filter((p) => p.submitted).length;
   const rows = lead ? groups[lead] : [];
   const selected = rows.filter((e) => e.kind === "선택한 이유").length;
   const input = lead
@@ -118,7 +121,7 @@ export function ClassBriefing({
       {lead && input ? (
         <>
           <h3>
-            {lessons[lead].title} · {rows.length}명
+            {lessons[lead].title} · {rows.length}명 / 제출 {submitted}명
           </h3>
           <p>{lessons[lead].guide}</p>
           <Question
@@ -161,8 +164,14 @@ export function ClassBriefing({
               {groups[k].map((e) => (
                 <div key={e.student} style={{ overflowWrap: "anywhere" }}>
                   <small>
-                    학생 {String(e.student).padStart(2, "0")} · {e.stage} ·{" "}
-                    {e.kind}
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => openStudent(e.student - 1)}
+                    >
+                      학생 {String(e.student).padStart(2, "0")}
+                    </button>{" "}
+                    · {e.stage} · {e.kind}
                     {e.repeat ? " · 같은 유형 반복" : ""}
                   </small>
                   <p>“{e.quote}”</p>
@@ -173,7 +182,10 @@ export function ClassBriefing({
       )}
       {supplemental.length > 0 && (
         <details>
-          <summary>추가로 살펴볼 개념과 지도 자료</summary>
+          <summary>
+            추가로 살펴볼 개념과 지도 자료 ·{" "}
+            {supplemental.map((id) => concepts[id].label).join(", ")}
+          </summary>
           {supplemental.map((id) => (
             <div key={id}>
               <b>{concepts[id].label}</b>
