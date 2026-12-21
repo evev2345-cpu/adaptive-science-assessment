@@ -8,6 +8,7 @@ import { LearningRecord } from "./LearningRecord.tsx";
 import {
   guiding,
 } from "./inquiry.ts";
+import { ClassBriefing } from "./ClassBriefing.tsx";
 import { buildTeacherOverview } from "./teacherOverview.ts";
 import { LocalSettings } from "./LocalAI.tsx";
 import { useEffect, useRef, useState } from "react";
@@ -1030,6 +1031,7 @@ export function Teacher({
           </table>
         </div>
       </section>
+      <ClassBriefing room={room} overview={overview} />
       <section id="feedback">
         <h2>
           학급 지도 제안 <em>교사용 · 규칙 기반</em>

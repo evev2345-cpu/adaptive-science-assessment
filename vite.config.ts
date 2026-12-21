@@ -1,6 +1,13 @@
 import { parseAttempt } from "./src/attempt.ts";
 import { defineConfig, type Connect } from "vite";
-import { LocalError, models, ollama, validInput } from "./server/ollama.ts";
+import {
+  briefingInput,
+  choosePrompt,
+  LocalError,
+  models,
+  ollama,
+  validInput,
+} from "./server/ollama.ts";
 
 const api: Connect.NextHandleFunction = async (req, res) => {
   const send = (status: number, data: unknown) => {
@@ -26,7 +33,9 @@ const api: Connect.NextHandleFunction = async (req, res) => {
       return send(200, await models());
     if (
       req.method !== "POST" ||
-      (req.url !== "/diagnose" && req.url !== "/check")
+      (req.url !== "/diagnose" &&
+        req.url !== "/check" &&
+        req.url !== "/briefing")
     )
       return send(404, { error: "지원하지 않는 요청입니다." });
     let body = "";
@@ -37,6 +46,11 @@ const api: Connect.NextHandleFunction = async (req, res) => {
         return send(413, { error: "입력 크기를 확인하세요." });
     }
     const { model, input } = JSON.parse(body);
+    if (req.url === "/briefing") {
+      if (typeof model !== "string" || !briefingInput(input))
+        return send(400, { error: "학급 집계를 확인하세요." });
+      return send(200, await choosePrompt(model, input));
+    }
     if (req.url === "/check") {
       const a = parseAttempt(input);
       if (typeof model !== "string" || !a)

@@ -310,7 +310,9 @@ export function evaluateAttempt(
   if (id === "data") {
     if (dataConflict(q, current)) return conflict(current);
     const excludedHit = (() => {
-      const m = text.match(/([ABC])(?:는|은|이|가|만|혼자|는혼자|만혼자){1,3}([0-9]+(?:\.[0-9]+)?)(?:옴|Ω|V|볼트)/i);
+      const m = text.match(
+        /([ABC])(?:는|은|이|가|만|혼자|는혼자|만혼자){1,3}([0-9]+(?:\.[0-9]+)?)(?:옴|Ω|V|볼트)/i,
+      );
       if (!m) return false;
       const letter = m[1].toUpperCase();
       const val = m[2];
@@ -369,7 +371,8 @@ export function evaluateAttempt(
       line.split(/하지만|그런데|그리고|반면|[,，;]/),
     );
     const contrary = parts.find(
-      (line) => relationIn(line, id) === "error" || invariantError(compact(line)),
+      (line) =>
+        relationIn(line, id) === "error" || invariantError(compact(line)),
     );
     if (contrary)
       return withPrior(
@@ -420,7 +423,9 @@ export function evaluateAttempt(
     if (
       parts.length === 1 &&
       !/아닌|반대|거짓|오류/.test(text) &&
-      ((fixed(text, id) && rel === "quantified" && text.split("전류").length === 2) ||
+      ((fixed(text, id) &&
+        rel === "quantified" &&
+        text.split("전류").length === 2) ||
         rel === "direction" ||
         rel === "quantified" ||
         concisePoliteMatch)
@@ -455,5 +460,73 @@ export function evaluateAttempt(
     );
   if (candidate.mark !== "근거 있음" && candidate.mark !== "정성적 근거")
     return hold(undefined, quote);
-  return withPrior(resultOf(candidate.mark, "모델 검토", candidate.note, quote));
+  return withPrior(
+    resultOf(candidate.mark, "모델 검토", candidate.note, quote),
+  );
+}
+
+import { lessons, alternatives, type Topic } from "../src/briefing.ts";
+export function briefingInput(
+  input: unknown,
+): input is { topic: Topic; direct: number; selected: number; repeat: number } {
+  if (!input || typeof input !== "object") return false;
+  const x = input as Record<string, unknown>;
+  return (
+    Object.keys(x).length === 4 &&
+    typeof x.topic === "string" &&
+    Object.hasOwn(lessons, x.topic) &&
+    [x.direct, x.selected, x.repeat].every(
+      (n) =>
+        typeof n === "number" &&
+        Number.isSafeInteger(n) &&
+        n >= 0 &&
+        n <= 10000,
+    ) &&
+    Number(x.direct) + Number(x.selected) >= 2 &&
+    Number(x.repeat) <= Number(x.direct) + Number(x.selected)
+  );
+}
+export async function choosePrompt(model: string, input: unknown) {
+  if (!briefingInput(input) || !(await models()).includes(model))
+    throw new LocalError("학급 근거 또는 로컬 모델을 확인하세요.");
+  const { topic, direct, selected, repeat } = input;
+  const result = await request("chat", {
+    model,
+    stream: false,
+    think: false,
+    options: { temperature: 0, num_predict: 32 },
+    format: {
+      type: "object",
+      properties: { choice: { type: "string", enum: ["A", "B"] } },
+      required: ["choice"],
+      additionalProperties: false,
+    },
+    messages: [
+      {
+        role: "system",
+        content:
+          "중학교 과학 교사의 다음 발문을 고른다. 선택만 한 경우 생각을 드러내는 질문을, 같은 오류가 여러 번 나타난 경우 근거를 더 깊게 확인하는 질문을 선호한다. 두 후보 중 하나를 골라 choice에 A 또는 B만 넣어라.",
+      },
+      {
+        role: "user",
+        content: JSON.stringify({
+          주제: lessons[topic].title,
+          조건: lessons[topic].guide,
+          직접작성: direct,
+          이유선택: selected,
+          같은유형반복: repeat,
+          A: lessons[topic].question,
+          B: alternatives[topic],
+        }),
+      },
+    ],
+  });
+  const value = JSON.parse(result.message.content);
+  if (
+    !value ||
+    Object.keys(value).length !== 1 ||
+    !["A", "B"].includes(value.choice)
+  )
+    throw new LocalError("발문 선택을 확인할 수 없습니다.");
+  return { choice: value.choice };
 }
