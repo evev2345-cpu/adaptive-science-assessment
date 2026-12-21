@@ -119,12 +119,12 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     await page.getByRole("tab", { name: /학생 확인/ }).click();
     await page.locator("summary").filter({ hasText: "학생 02" }).click();
     await page
-      .locator("details[open]")
+      .locator(".detail-pane")
       .getByText("상세 진단 근거 보기")
       .first()
       .click();
     await expect(
-      page.locator("details[open]").getByText("이전 근거 부족 →").first(),
+      page.locator(".detail-pane").getByText("이전 근거 부족 →").first(),
     ).toBeVisible();
     const saved = await page.evaluate(
       () => JSON.parse(localStorage.getItem("science.demo.v2")!)[1].students,
@@ -267,7 +267,7 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
     await expect(t.getByText(/독립 재확인 제출 1/)).toBeVisible();
     await t.getByRole("tab", { name: /학생 확인/ }).click();
     await t.locator("#student-0 > summary").click();
-    const record = t.locator("#student-0");
+    const record = t.locator(".detail-pane");
     await expect(record.locator(".answer")).toHaveCount(3);
     await expect(
       record.locator(".answer").last().locator("blockquote").first(),
@@ -332,7 +332,7 @@ test("QA · 04 직접 설명은 잘못된 모델 인용과 별도로 검증해 �
     await expect(page.getByText("추가 문제 · 실험 자료 해석")).toBeVisible();
     await click("교사 대시보드");
     await page.locator("#student-3 > summary").click();
-    const answer = page.locator("#student-3 .answer");
+    const answer = page.locator(".detail-pane .answer");
     await expect(answer).toContainText("정답 · 근거 있음");
     await answer.getByText("판정 근거 보기").click();
     await expect(answer).toContainText("“" + explanation + "”");

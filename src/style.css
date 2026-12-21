@@ -1085,6 +1085,63 @@ blockquote {
   border-color: #b7e4d5;
   background: #f2fbf8;
 }
+.stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.stage-bar-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.stage-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #edf4ff;
+  color: #174ac1;
+  font-weight: 700;
+  font-size: 12px;
+}
+.stage-meta {
+  color: #334155;
+  font-weight: 600;
+}
+.model-chip {
+  font-style: normal;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+}
+.stage-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.reflection > div > b {
+  display: block;
+  margin-bottom: 4px;
+}
+.reflection > div > small {
+  display: block;
+  margin-top: 2px;
+}
+.student-briefing.accent-warn {
+  border-color: #fde68a;
+  border-left-color: #d97706;
+  background: #fffbeb;
+}
 .class-briefing {
   padding: 13px 16px;
   border-radius: 12px;
@@ -1395,15 +1452,17 @@ blockquote {
 }
 .master-detail {
   margin-top: 12px;
+}
+.student-list {
   display: grid;
   gap: 5px;
 }
-.master-detail > details {
+.student-list > details {
   margin: 0;
   padding: 0;
   border: 0;
 }
-.master-detail > details > summary {
+.student-list > details > summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1415,7 +1474,7 @@ blockquote {
   margin-bottom: 0;
   background: white;
 }
-.master-detail > details[open] > summary {
+.student-list > details[open] > summary {
   border-color: var(--blue);
   background: #edf4ff;
   color: #174ac1;
@@ -1425,26 +1484,25 @@ blockquote {
   gap: 6px;
   flex-wrap: wrap;
 }
-.detail-placeholder {
+.detail-pane {
   display: none;
 }
 @media (min-width: 960px) {
   .master-detail {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    min-height: max(240px, var(--detail-h, 240px));
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
   }
-  .master-detail > details {
-    width: 310px;
+  .student-list {
+    max-height: 600px;
+    overflow-y: auto;
+    padding-right: 4px;
   }
-  .master-detail > details[open] > .student-detail-panel {
-    position: absolute;
-    top: 0;
-    left: 326px;
-    right: 0;
-    margin: 0;
+  .detail-pane {
+    display: block;
+    max-height: 600px;
+    overflow-y: auto;
     border: 1px solid var(--line);
     border-radius: 14px;
     padding: 16px 18px;
@@ -1452,10 +1510,6 @@ blockquote {
     min-height: 240px;
   }
   .detail-placeholder {
-    position: absolute;
-    top: 0;
-    left: 326px;
-    right: 0;
     display: flex;
     align-items: center;
     justify-content: center;

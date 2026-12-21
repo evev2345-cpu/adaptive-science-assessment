@@ -307,7 +307,7 @@ test("QA · 03 계산 안내와 종료 직전 근거, 보충 대상만 배부", 
   );
   await page.getByRole("tab", { name: /학생 확인/ }).click();
   await page.locator("#student-3 > summary").click();
-  await expect(page.locator("#student-3")).toContainText(
+  await expect(page.locator(".detail-pane")).toContainText(
     "종료 직전 · 오개념 의심",
   );
   await click("수업 활동");
