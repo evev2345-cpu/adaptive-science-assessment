@@ -10,6 +10,17 @@
   letter-spacing: -0.025em;
   --blue: #265fe6;
   --line: #dee5ef;
+  --ink: #1c2c45;
+  --soft: #f7f9fd;
+}
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
 }
 body {
   margin: 0;
@@ -147,7 +158,8 @@ select {
 .user select {
   border: none;
   font-size: 14px;
-  padding: 4px;
+  padding: 8px 6px;
+  min-height: 36px;
 }
 .crumb {
   margin: 32px 0 8px;
@@ -209,8 +221,9 @@ h2 svg {
   height: 23px !important;
 }
 .quiet {
-  padding: 4px;
-  color: #697992;
+  padding: 8px 10px;
+  min-height: 36px;
+  color: #4b5a73;
   font-size: 14px;
   font-weight: 500;
 }
@@ -256,9 +269,11 @@ h2 svg {
 }
 .mini {
   display: inline-flex;
-  padding: 4px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 8px;
   vertical-align: middle;
-  color: #8694aa;
+  color: #4b5a73;
 }
 .mini svg,
 .tabs svg {
@@ -291,7 +306,7 @@ input:disabled {
 small,
 footer {
   font-size: 13px;
-  color: #728098;
+  color: #4b5a73;
 }
 .wide {
   width: 100%;
@@ -302,7 +317,7 @@ footer {
 .notice,
 .tip {
   background: #edf4ff;
-  color: #225bd8;
+  color: #194cc2;
 }
 .primary {
   color: white;
@@ -310,9 +325,10 @@ footer {
   margin-top: 24px;
 }
 .primary:disabled {
-  background: #a8bee9;
+  background: #e6ecf5;
   opacity: 1;
-  color: white;
+  color: #475569;
+  border: 1px solid #cbd5e1;
 }
 .sheet {
   padding: 26px 28px;
@@ -328,7 +344,7 @@ footer {
   background: #f5f7fb;
   justify-content: space-around;
   padding: 14px 6px;
-  color: #79869a;
+  color: #4b5a73;
   font-weight: 600;
 }
 .steps div {
@@ -401,7 +417,7 @@ textarea {
   line-height: 1.65;
 }
 textarea::placeholder {
-  color: #8b98ac;
+  color: #5b6b84;
 }
 .counter {
   display: block;
@@ -415,8 +431,9 @@ textarea::placeholder {
 }
 .tabs button {
   font-size: 13px;
-  padding: 6px 12px;
-  color: #63738c;
+  padding: 8px 12px;
+  min-height: 36px;
+  color: #475569;
   border-radius: 7px;
 }
 .tabs .active {
@@ -442,8 +459,8 @@ th {
 }
 th {
   background: #f6f8fc;
-  color: #64748a;
-  font-weight: 550;
+  color: #3f4f66;
+  font-weight: 600;
   font-size: 14px;
 }
 .center,
@@ -940,6 +957,23 @@ blockquote {
   padding: 12px 14px;
   background: var(--soft);
 }
+.trajectories > div.tone-alert {
+  border-color: #f3b8b8;
+  background: #fff5f5;
+}
+.trajectories > div.tone-warn {
+  border-color: #f2d29b;
+  background: #fffaf0;
+}
+.trajectories > div.tone-ok {
+  border-color: #b7e4d5;
+  background: #f2fbf8;
+}
+.trajectories > div.is-empty {
+  border-color: var(--line);
+  background: #f8fafc;
+  opacity: 0.78;
+}
 .trajectories h3 {
   font-size: 13px;
   margin: 0 0 6px;
@@ -948,4 +982,60 @@ blockquote {
 .trajectories strong {
   font-size: 22px;
   margin-right: 4px;
+}
+.teacher-check-callout {
+  margin-top: 14px;
+  background: #fffaf0;
+  border: 1px solid #f2d29b;
+}
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.filter-bar button {
+  font-size: 13px;
+  padding: 6px 12px;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  background: white;
+  color: #3f4f66;
+}
+.filter-bar button.selected {
+  background: var(--blue);
+  color: white;
+  border-color: var(--blue);
+}
+.busy-note {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #edf4ff;
+  color: #194cc2;
+  font-size: 14px;
+  font-weight: 500;
+}
+.submit-hint {
+  display: block;
+  margin-top: 8px;
+  text-align: center;
+}
+.reflection > div + div {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #cde9e0;
+}
+.links a {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+}
+@media (max-width: 540px) {
+  .trajectories {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mini {
+    min-width: 40px;
+    min-height: 40px;
+  }
 }
