@@ -1085,20 +1085,96 @@ blockquote {
   border-color: #b7e4d5;
   background: #f2fbf8;
 }
+.class-briefing {
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid #64748b;
+  background: #f8fafc;
+  margin-bottom: 12px;
+}
+.class-briefing.is-urgent {
+  border-color: #f3b8b8;
+  border-left-color: #dc2626;
+  background: #fff7f7;
+}
+.class-briefing.is-calm {
+  border-color: #bfdbfe;
+  border-left-color: var(--blue);
+  background: #f5f9ff;
+}
+.briefing-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.briefing-tag {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+}
+.briefing-progress-text {
+  font-size: 12px;
+  color: #475569;
+  font-weight: 600;
+}
+.briefing-line {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.5;
+}
+.progress-bar-track {
+  display: flex;
+  height: 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  gap: 2px;
+}
+.progress-bar-track .seg {
+  display: block;
+  height: 100%;
+}
+.progress-bar-track .seg-done {
+  background: #10b981;
+}
+.progress-bar-track .seg-urgent {
+  background: #ef4444;
+}
+.progress-bar-track .seg-progress {
+  background: #3b82f6;
+}
 .kpi-card.is-empty {
   border-color: var(--line);
   background: #f8fafc;
+  opacity: 0.72;
+}
+.kpi-card.has-highlight.tone-alert {
+  border-left: 4px solid #dc2626;
+}
+.kpi-card.has-highlight.tone-warn {
+  border-left: 4px solid #4f46e5;
+}
+.kpi-card.has-highlight.tone-ok {
+  border-left: 4px solid #059669;
 }
 .kpi-card.active {
   box-shadow: 0 0 0 2px var(--blue);
   border-color: var(--blue);
+  opacity: 1;
 }
 .compact-metrics {
-  margin-top: 10px;
-  margin-bottom: 10px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+  opacity: 0.88;
 }
 .compact-metrics strong {
-  font-size: 20px;
+  font-size: 18px;
 }
 .priority-students h2 {
   margin-bottom: 0;
@@ -1113,7 +1189,7 @@ blockquote {
   padding: 0;
   display: grid;
   gap: 6px;
-  max-height: 220px;
+  max-height: 240px;
   overflow-y: auto;
 }
 .priority-row {
@@ -1121,10 +1197,105 @@ blockquote {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fbfcfe;
+}
+.priority-row.accent-alert {
+  border-left: 4px solid #dc2626;
+  background: #fffafa;
+}
+.priority-row.accent-check {
+  border-left: 4px solid #4f46e5;
+  background: #f8faff;
+}
+.priority-row.accent-warn {
+  border-left: 4px solid #d97706;
+}
+.priority-row.is-progress {
+  border-left: 4px solid #94a3b8;
+  background: #f8fafc;
+}
+.priority-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.priority-brief {
+  margin: 0;
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.4;
+}
+.progress-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #475569;
+}
+.in-progress-group {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.in-progress-group > summary {
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+}
+.compact-progress-list {
+  margin-top: 8px;
+}
+.student-briefing {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid #64748b;
+  background: #ffffff;
+  margin-bottom: 12px;
+}
+.student-briefing.accent-alert {
+  border-color: #f3b8b8;
+  border-left-color: #dc2626;
+  background: #fff7f7;
+}
+.student-briefing.accent-check {
+  border-color: #c7d2fe;
+  border-left-color: #4f46e5;
+  background: #f5f7ff;
+}
+.student-briefing.accent-progress {
+  border-color: #bfdbfe;
+  border-left-color: #3b82f6;
+  background: #f5f9ff;
+}
+.student-briefing.accent-ok {
+  border-color: #a7f3d0;
+  border-left-color: #059669;
+  background: #f2fbf8;
+}
+.student-briefing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.student-briefing p {
+  margin: 0;
+  font-size: 13px;
+  color: #1e293b;
+  line-height: 1.5;
 }
 .priority-meta {
   display: flex;
@@ -1215,7 +1386,7 @@ blockquote {
   .master-detail > details {
     width: 310px;
   }
-  .master-detail > details[open] > .record {
+  .master-detail > details[open] > .student-detail-panel {
     position: absolute;
     top: 0;
     left: 326px;
