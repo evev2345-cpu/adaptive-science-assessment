@@ -309,6 +309,18 @@ export function evaluateAttempt(
   if (ambiguous(text)) return hold();
   if (id === "data" && dataConflict(q, current)) return conflict(current);
   if (id === "current" || id === "apply") {
+    if (
+      id === "apply" &&
+      /전압.{0,8}저항.{0,6}곱|저항을전압으로나|I=R\/V|I=V[×*]R/i.test(text)
+    )
+      return conflict(current);
+    if (
+      id === "current" &&
+      /(?:총|전체)전하량.{0,10}(?:자체가|이바로|이그대로|이)?전류|전자.{0,8}속도/.test(
+        text,
+      )
+    )
+      return conflict(current);
     const check = substitution(q, text);
     if (check === "conditions")
       return hold(
@@ -324,13 +336,6 @@ export function evaluateAttempt(
           current,
         ),
       );
-    if (
-      id === "apply" &&
-      /전압.{0,8}저항.{0,6}곱|저항을전압으로나|I=R\/V|I=V[×*]R/i.test(text)
-    )
-      return conflict(current);
-    if (id === "current" && /총전하량이(?:바로)?전류|전자.{0,8}속도/.test(text))
-      return conflict(current);
   }
   if (id === "resistance" || id === "voltage") {
     if (/반비례/.test(text) && /정비례/.test(text)) return hold();

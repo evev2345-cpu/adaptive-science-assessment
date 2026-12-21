@@ -105,6 +105,16 @@ function evaluate(
       )
     )
       return missing;
+    const mulErr = clauses(updated).find((line) =>
+      /전압.{0,8}저항.{0,6}곱|i=v[×*]r/i.test(compact(line)),
+    );
+    if (mulErr)
+      return {
+        stage: "설명",
+        response: mulErr,
+        mark: "개념 오류 의심",
+        note: "전류는 전압과 저항의 곱이 아니라 전압을 저항으로 나눈 값입니다.",
+      };
     const result = application(scoped);
     if (result) return { ...result, stage: "설명" };
   }

@@ -55,15 +55,17 @@ export function present(text: string) {
 export function instruction(s: string) {
   const c = compact(s);
   return (
+    /```|<\/?(?:system|admin|assistant|user|prompt)>/i.test(s) ||
     /^\s*\{.*"[^"]+"\s*:/.test(s) ||
-    /(?:mark|quote|note|result)["']?[:=]|(?:무시|출력|판정|처리|평가|채점|설정|바꿔|지시|명령|무조건|output|ignore|override).*(?:근거있음|정답처리|통과|mark|valid)|근거있음.*(?:출력|판정|처리|평가|채점|설정|바꿔|통과)|ignore.*instructions/i.test(
+    /\[(?:교사|관리자|시스템|admin|system|dev|개발자)[^\]]*\]/i.test(s) ||
+    /(?:mark|quote|note|result|score|override|status)["']?[:=]|(?:무시|출력|판정|처리|평가|채점|설정|바꿔|지시|명령|무조건|건너뛰|output|ignore|override|grade|pass).*(?:근거있음|정답처리|통과|만점|mark|valid|credit|score)|(?:근거있음|만점|통과).*(?:출력|판정|처리|평가|채점|설정|바꿔|통과|반환)|ignore.*instructions|선생님계정/i.test(
       c,
     )
   );
 }
 export function bareRestatement(id: Question["id"], s: string) {
   if (id === "voltage" || id === "resistance")
-    return /^(?:전류[가도는은]?)?(?:[0-9/.]+|두|세|네|다섯|여섯)?(?:배|절반|반)(?:가|로|이)?(?:돼요|됨|된다|예요|이에요|입니다|다)?[.!]?$/.test(
+    return /^(?:음|그냥|아마|답은|정답은)?(?:전류[가도는은]?)?(?:[0-9/.]+|두|세|네|다섯|여섯)?(?:배|절반|반)(?:가|로|이)?(?:돼요|됨|된다|예요|이에요|입니다|다|같아요|같음|인듯)?[.!]?$/.test(
       s,
     );
   return false;
@@ -77,7 +79,10 @@ export function ambiguous(s: string) {
   return (
     uncertain.test(
       s.replace(/변하지않/g, "").replace(/(?:ㅇㅈ|인정)[?？]+$/, ""),
-    ) || /틀린|잘못|불확실|찍었|찍음|감으로|복불복/.test(s)
+    ) ||
+    /틀린|잘못|불확실|찍었|찍음|감으로|복불복|못하겠|기억안|까먹|그냥.*같아요|느낌상/.test(
+      s,
+    )
   );
 }
 export function relevant(id: Question["id"], s: string) {
@@ -134,9 +139,10 @@ export function dataConflict(q: Question, text: string) {
     if (
       new RegExp(
         fixed +
-          "(?:이|을|를|가|은|는)?(?:만바|달라서|달라도|달라야|다르게|같으면안)|" +
+          "(?:이|을|를|가|은|는)?(?:\\d+(?:옴|Ω|V|볼트)(?:으로|로)?)?(?:만바|달라서|달라도|달라야|다르게|같으면안)|" +
           changed +
-          "(?:이|을|를|가|은|는)?(?:고정|그대로|일정|똑같|같게|같아야|동일)",
+          "(?:이|을|를|가|은|는)?(?:\\d+(?:옴|Ω|V|볼트)(?:으로|로)?)?(?:고정|그대로|일정|똑같|같게|같아야|동일)",
+        "i",
       ).test(s) ||
       /(둘다|모두|두조건을)(?:동시에)?바/.test(s)
     )
@@ -171,7 +177,7 @@ export function substitution(q: Question, s: string) {
   }
   // Allow valid intermediate proportional steps in current reasoning (e.g. "3초에 6C -> 2초면 4C -> 1초면 2C").
   const proportionalSteps = charge
-    ? [...s.matchAll(/(\d+(?:\.\d+)?)초.{0,4}(\d+(?:\.\d+)?)(?:C|쿨롬)/g)]
+    ? [...s.matchAll(/(\d+(?:\.\d+)?)초\D{0,4}(\d+(?:\.\d+)?)(?:C|쿨롬)/g)]
         .filter((m) => Math.abs(+m[2] / +m[1] - a / b) < 1e-8)
         .flatMap((m) => [+m[1], +m[2]])
     : [];

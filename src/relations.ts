@@ -71,7 +71,7 @@ function normalizeKorean(value: string) {
 function direction(value: string) {
   const s = normalizeKorean(value);
   const neg = /감소|낮|줄|작|떨어|내리|적어|약해|덜흐르|적게흐르/.test(s);
-  const pos = /증가|높|커|크|늘|키울|키우|올려|올리|올렸|많아|많이흐르|잘흐르|잘통|강해|올라|세져|세지|쎄져/.test(s);
+  const pos = /증가|높|커|크|늘|키울|키우|올려|올리|올렸|많아|많이흐르|잘흐르|잘통|강해|올라|세게|세져|세지|쎄져/.test(s);
   if (neg && pos) return 0;
   if (neg) return -1;
   if (pos) return 1;
