@@ -1,7 +1,7 @@
 import type { Student, Room } from "./classroom.ts";
 import { learningState } from "./classroom.ts";
-import { ids, predictions, type Id } from "./content.ts";
-import { type Point, type Evidence, statuses, amps } from "./engine.ts";
+import { ids, predictions, promptP, type Id } from "./content.ts";
+import { type Point, type Evidence, type Mark, statuses, amps } from "./engine.ts";
 import { observations } from "./observations.ts";
 import { relation } from "./relations.ts";
 
@@ -139,86 +139,279 @@ export function excerpt(s: Student, id: Id) {
     : undefined;
 }
 
+export const trajectoryStates = [
+  "초기 이해 확인",
+  "개념 수정",
+  "독립 적용 확인",
+  "오개념 지속",
+  "오개념 재발",
+  "판단 보류",
+] as const;
+export type TrajectoryState = (typeof trajectoryStates)[number];
+
+export type TrajectoryStep = {
+  phase: "예측" | "설명" | "후속" | "연습" | "독립 재확인";
+  prompt: string;
+  quote: string;
+  mark: Mark;
+  priorClaim?: string;
+};
+
 export type ConceptTrajectory = {
   id: Id;
-  outcome: "교정 확인" | "지속 확인 필요";
-  before: string;
+  outcome: TrajectoryState;
+  currentState: (typeof statuses)[number];
+  before?: string;
   after?: string;
   transfer?: string;
+  steps: TrajectoryStep[];
   summary: string;
 };
 
-export function conceptualChanges(s: Student): ConceptTrajectory[] {
-  if (s.step !== 3) return [];
-  const all = s.retest ? [...s.log, s.retest] : s.log;
-  const out: ConceptTrajectory[] = [];
-  for (const id of ids) {
-    const items = all.filter((e) => e.id === id);
-    if (!items.length) continue;
-    const first = items[0];
-    const followUps = items.slice(1);
-    const firstErr = items.find((e) => e.mark === "개념 오류 의심");
-    const lastOk = items.findLast((e) => e.mark === "근거 있음");
-    const selfRevised = items.find((e) => e.priorClaim);
+function quoteOf(e: Evidence) {
+  return e.quote || e.response || "";
+}
 
-    // Case 1: Wrong initial voltage prediction corrected in POE explanation
-    if (
-      id === "voltage" &&
-      s.choice &&
-      s.choice !== predictions[0] &&
-      s.choice !== predictions[3] &&
-      first?.stage === "설명" &&
-      first.mark === "근거 있음"
-    ) {
-      const transfer = followUps.find((e) => e.mark === "근거 있음");
-      out.push({
-        id,
-        outcome: "교정 확인",
-        before: `${s.choice}${s.reason ? " · " + s.reason : ""}`,
-        after: first.response || s.explain,
-        transfer: transfer?.quote || transfer?.response,
-        summary: transfer
-          ? "관찰 후 처음 예측을 수정했고, 추가 문항에서도 같은 관계를 적용했습니다."
-          : "관찰 결과를 바탕으로 처음 예측을 바르게 수정했습니다.",
-      });
-      continue;
-    }
-
-    // Case 2: Earlier misconception or explicit self-correction followed by valid evidence
-    const errIdx = firstErr ? items.indexOf(firstErr) : -1;
-    const okIdx = lastOk ? items.indexOf(lastOk) : -1;
-    if ((errIdx >= 0 && okIdx > errIdx) || (selfRevised && lastOk)) {
-      const before =
-        selfRevised?.priorClaim || firstErr?.quote || firstErr?.response || "";
-      const after = lastOk?.quote || lastOk?.response || "";
-      const retestOk =
-        s.retest?.id === id && s.retest.mark === "근거 있음"
-          ? s.retest.quote || s.retest.response
-          : undefined;
-      out.push({
-        id,
-        outcome: "교정 확인",
-        before,
-        after,
-        transfer: retestOk && retestOk !== after ? retestOk : undefined,
-        summary: retestOk
-          ? "이전 오개념을 수정했으며, 힌트 없는 독립 재확인에서도 바르게 적용했습니다."
-          : "이전 생각의 오류를 수정하고 바른 과학적 근거를 제시했습니다.",
-      });
-      continue;
-    }
-
-    // Case 3: Persistent misconception not yet corrected
-    if (errIdx >= 0 && okIdx < errIdx) {
-      out.push({
-        id,
-        outcome: "지속 확인 필요",
-        before: firstErr?.quote || firstErr?.response || "",
-        summary: "오개념 의심 응답 이후 아직 교정 근거가 확인되지 않았습니다.",
-      });
-    }
+export function conceptTrajectory(
+  room: Room,
+  s: Student,
+  id: Id,
+): ConceptTrajectory {
+  const currentState = learningState(room, s, id, true);
+  if (s.step !== 3) {
+    return {
+      id,
+      outcome: "판단 보류",
+      currentState,
+      steps: [],
+      summary: "설명을 제출하지 않아 개념 변화를 판단할 수 없습니다.",
+    };
   }
-  return out;
+
+  const steps: TrajectoryStep[] = [];
+  const logItems = s.log.filter((e) => e.id === id);
+  const initial = logItems[0];
+  const followUps = logItems.slice(1);
+  const practice = s.practice?.id === id ? s.practice : undefined;
+  const retest = s.retest?.id === id ? s.retest : undefined;
+
+  // Separate wrong initial prediction for voltage when the stored POE evidence is from the explanation stage.
+  const wrongPrediction =
+    id === "voltage" &&
+    !!s.choice &&
+    s.choice !== predictions[0] &&
+    s.choice !== predictions[3];
+  if (wrongPrediction && initial?.stage === "설명") {
+    steps.push({
+      phase: "예측",
+      prompt: promptP,
+      quote: `${s.choice}${s.reason ? " · " + s.reason : ""}`,
+      mark: "개념 오류 의심",
+    });
+  }
+  if (initial) {
+    steps.push({
+      phase: initial.stage === "예측" ? "예측" : "설명",
+      prompt: initial.prompt,
+      quote: quoteOf(initial),
+      mark: initial.mark,
+      priorClaim: initial.priorClaim,
+    });
+  }
+  for (const e of followUps) {
+    steps.push({
+      phase: "후속",
+      prompt: e.prompt,
+      quote: quoteOf(e),
+      mark: e.mark,
+      priorClaim: e.priorClaim,
+    });
+  }
+  if (practice) {
+    steps.push({
+      phase: "연습",
+      prompt: practice.prompt,
+      quote: quoteOf(practice),
+      mark: practice.mark,
+      priorClaim: practice.priorClaim,
+    });
+  }
+  if (retest) {
+    steps.push({
+      phase: "독립 재확인",
+      prompt: retest.prompt,
+      quote: quoteOf(retest),
+      mark: retest.mark,
+      priorClaim: retest.priorClaim,
+    });
+  }
+
+  // Practice is guided (with hints) and never counts as mastery or independent transfer.
+  const graded = steps.filter((st) => st.phase !== "연습");
+  let firstError: TrajectoryStep | undefined;
+  let lastErrorIdx = -1;
+  let firstValidIdx = -1;
+  let correctionStep: TrajectoryStep | undefined;
+  let selfRevisedStep: TrajectoryStep | undefined;
+  let transferStep: TrajectoryStep | undefined;
+  let hadPriorError = false;
+
+  graded.forEach((st, idx) => {
+    if (st.priorClaim) {
+      hadPriorError = true;
+      if (!selfRevisedStep) selfRevisedStep = st;
+    }
+    if (st.mark === "개념 오류 의심") {
+      hadPriorError = true;
+      if (!firstError) firstError = st;
+      lastErrorIdx = idx;
+      // A later misconception invalidates any earlier correction/transfer claim.
+      correctionStep = undefined;
+      transferStep = undefined;
+    } else if (st.mark === "근거 있음") {
+      if (firstValidIdx < 0) firstValidIdx = idx;
+      if (st.phase === "독립 재확인") {
+        // Independent retest is tracked as transfer, never duplicated as in-class correction.
+        transferStep = st;
+      } else if (hadPriorError) {
+        if (!correctionStep) correctionStep = st;
+        else if (!transferStep && st !== correctionStep) transferStep = st;
+      } else if (firstValidIdx < idx && !transferStep) {
+        transferStep = st;
+      }
+    }
+  });
+
+  const before = selfRevisedStep?.priorClaim || firstError?.quote || undefined;
+  const after = correctionStep?.quote || undefined;
+  const transfer = transferStep?.quote || undefined;
+
+  // 1. Misconception relapse: valid understanding was seen before, then a later misconception remained uncorrected.
+  if (lastErrorIdx >= 0 && firstValidIdx >= 0 && firstValidIdx < lastErrorIdx && !correctionStep && !transferStep) {
+    const latestErr = graded[lastErrorIdx];
+    return {
+      id,
+      outcome: "오개념 재발",
+      currentState,
+      before: graded[firstValidIdx].quote || before,
+      after: latestErr.quote,
+      steps,
+      summary: "이전에 타당한 이해가 확인되었으나 이후 응답에서 오개념이 다시 나타났습니다.",
+    };
+  }
+
+  // 2. Persistent misconception: misconception occurred and was never corrected by valid evidence.
+  if (lastErrorIdx >= 0 && !correctionStep && !transferStep) {
+    return {
+      id,
+      outcome: "오개념 지속",
+      currentState,
+      before: firstError?.quote || graded[lastErrorIdx].quote,
+      steps,
+      summary:
+        practice?.mark === "근거 있음" && retest && retest.mark !== "근거 있음"
+          ? "힌트 연습은 맞혔으나 독립 재확인에서도 오개념이 해소되지 않았습니다."
+          : "오개념 의심 응답 이후 아직 교정 근거가 확인되지 않았습니다.",
+    };
+  }
+
+  // 3. Independent application confirmed (distinct retest or post-correction transfer, aligned with achieved state).
+  if (currentState === statuses[0] && transferStep) {
+    return {
+      id,
+      outcome: "독립 적용 확인",
+      currentState,
+      before,
+      after,
+      transfer,
+      steps,
+      summary:
+        transferStep.phase === "독립 재확인"
+          ? hadPriorError
+            ? "이전 오개념 이후 힌트 없는 독립 재확인에서 바르게 적용했습니다."
+            : "힌트 없는 독립 재확인에서 개념을 바르게 적용했습니다."
+          : "개념을 수정한 뒤 새로운 문항에서도 같은 관계를 바르게 적용했습니다.",
+    };
+  }
+
+  // 4. Conceptual revision (prior error/prediction revised in explanation or follow-up).
+  if (currentState === statuses[0] && hadPriorError && correctionStep) {
+    return {
+      id,
+      outcome: "개념 수정",
+      currentState,
+      before,
+      after,
+      steps,
+      summary:
+        correctionStep.phase === "설명"
+          ? "관찰 결과를 바탕으로 처음 생각을 바르게 수정했습니다."
+          : "이전 생각의 오류를 수정하고 바른 과학적 근거를 제시했습니다.",
+    };
+  }
+
+  // 5. Initial understanding confirmed (no misconception observed, current state achieved).
+  if (currentState === statuses[0] && firstValidIdx >= 0) {
+    return {
+      id,
+      outcome: "초기 이해 확인",
+      currentState,
+      after: graded[firstValidIdx].quote || undefined,
+      steps,
+      summary: "오개념 없이 처음부터 타당한 이해 근거를 제시했습니다.",
+    };
+  }
+
+  // 6. Pending / inconclusive (includes practice-passed-but-retest-failed and closed-unresolved).
+  return {
+    id,
+    outcome: "판단 보류",
+    currentState,
+    before,
+    steps,
+    summary:
+      practice?.mark === "근거 있음" && retest && retest.mark !== "근거 있음"
+        ? "힌트 연습은 맞혔으나 힌트 없는 독립 재확인에서 이해가 확인되지 않았습니다."
+        : "아직 이해 여부나 개념 변화를 확정할 근거가 부족합니다.",
+  };
+}
+
+export function conceptualChanges(room: Room, s: Student): ConceptTrajectory[] {
+  if (s.step !== 3) return [];
+  return room.config.required.map((id) => conceptTrajectory(room, s, id));
+}
+
+export const classBuckets = [
+  "초기 이해 확인",
+  "개념 수정",
+  "독립 적용 확인",
+  "오개념 지속",
+  "오개념 재발",
+  "추가 확인 필요",
+] as const;
+export type ClassBucket = (typeof classBuckets)[number];
+
+export function studentClassBucket(room: Room, s: Student): ClassBucket {
+  const tracks = conceptualChanges(room, s);
+  if (tracks.some((t) => t.outcome === "오개념 재발")) return "오개념 재발";
+  if (tracks.some((t) => t.outcome === "오개념 지속")) return "오개념 지속";
+  if (tracks.some((t) => t.outcome === "판단 보류")) return "추가 확인 필요";
+  if (tracks.some((t) => t.outcome === "독립 적용 확인")) return "독립 적용 확인";
+  if (tracks.some((t) => t.outcome === "개념 수정")) return "개념 수정";
+  return "초기 이해 확인";
+}
+
+export function classConceptualSummary(room: Room) {
+  const submitted = room.students
+    .map((s, index) => ({ s, index }))
+    .filter(({ s }) => s.step === 3);
+  const buckets = classBuckets.map((label) => {
+    const members = submitted
+      .filter(({ s }) => studentClassBucket(room, s) === label)
+      .map(({ index }) => index);
+    return { label, count: members.length, members };
+  });
+  return { submitted: submitted.length, buckets };
 }
 
 export function calculationFeedback(s: Student) {

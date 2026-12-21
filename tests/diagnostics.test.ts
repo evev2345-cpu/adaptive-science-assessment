@@ -4,9 +4,13 @@ import { segmentClaims, dataConflict, substitution, instruction } from "../serve
 import { evaluateAttempt } from "../server/ollama.ts";
 import { review } from "../server/review.ts";
 import { bank, probes } from "../src/bank.ts";
-import { blank } from "../src/classroom.ts";
+import { blank, makeRoom } from "../src/classroom.ts";
 import { predictions } from "../src/content.ts";
-import { conceptualChanges } from "../src/inquiry.ts";
+import {
+  conceptualChanges,
+  conceptTrajectory,
+  classConceptualSummary,
+} from "../src/inquiry.ts";
 
 const stdRows = [{ v: 3, r: 6 }, { v: 6, r: 6 }];
 const bothRows = [{ v: 3, r: 6 }, { v: 6, r: 6 }, { v: 6, r: 12 }];
@@ -171,7 +175,21 @@ test("POE 전류 어순 변형·전체 전하량 오개념·저항 주어 생략
   );
   assert.equal(r3.find((e) => e.id === "resistance")?.mark, "정성적 근거");
 
-  const st = blank();
+  const r4 = review(
+    {
+      choice: predictions[0],
+      reason: "세짐",
+      rows: bothRows,
+      explain: "전압이 늘면 전류도 늘고 저항을 줄이면 더 많이 흘러요.",
+    },
+    model,
+    emptyCandidates,
+  );
+  assert.equal(r4.find((e) => e.id === "resistance")?.mark, "정성적 근거");
+
+  const room = makeRoom("테스트반", false);
+  room.config = { required: ["voltage", "resistance"], min: 1, max: 3 };
+  const st = room.students[0];
   st.step = 3;
   st.choice = predictions[2];
   st.reason = "전류는 안 변할 것 같다.";
@@ -195,6 +213,7 @@ test("POE 전류 어순 변형·전체 전하량 오개념·저항 주어 생략
       mark: "개념 오류 의심",
     },
   ];
+  st.target = "resistance";
   st.retest = {
     id: "resistance",
     prompt: bank.resistance[3].text,
@@ -203,11 +222,130 @@ test("POE 전류 어순 변형·전체 전하량 오개념·저항 주어 생략
     mark: "근거 있음",
     quote: "저항이 4배면 전류는 1/4배예요",
   };
-  const tracks = conceptualChanges(st);
+  const tracks = conceptualChanges(room, st);
   assert.equal(tracks.length, 2);
   assert.equal(tracks[0].id, "voltage");
-  assert.equal(tracks[0].outcome, "교정 확인");
+  assert.equal(tracks[0].outcome, "개념 수정");
   assert.equal(tracks[1].id, "resistance");
-  assert.equal(tracks[1].outcome, "교정 확인");
+  assert.equal(tracks[1].outcome, "독립 적용 확인");
+  assert.equal(tracks[1].after, undefined);
   assert.ok(tracks[1].transfer?.includes("1/4배"));
+});
+
+test("개념 변화 7대 상태 전이 및 학급 상호배타 집계 검증", () => {
+  const mk = (id: "voltage" | "resistance", mark: "근거 있음" | "개념 오류 의심" | "근거 부족" | "판독 불가", quote: string) => ({
+    id,
+    prompt: "문항",
+    response: quote,
+    quote,
+    correct: mark === "근거 있음" ? true : mark === "개념 오류 의심" ? false : null,
+    mark,
+  });
+
+  // 1. 오개념 -> 교정 -> 재발
+  const r1 = makeRoom("전이1", false);
+  r1.config = { required: ["resistance"], min: 1, max: 4 };
+  const s1 = r1.students[0];
+  s1.step = 3;
+  s1.log = [
+    mk("resistance", "개념 오류 의심", "저항이 크면 전류도 크다"),
+    mk("resistance", "근거 있음", "저항이 2배면 전류는 절반이다"),
+    mk("resistance", "개념 오류 의심", "저항이 3배면 전류도 3배다"),
+  ];
+  const t1 = conceptTrajectory(r1, s1, "resistance");
+  assert.equal(t1.outcome, "오개념 재발");
+  assert.equal(t1.currentState, "오개념 의심");
+
+  // 2. 오개념 -> 교정 -> 독립 적용 (중복 계산 금지)
+  const r2 = makeRoom("전이2", false);
+  r2.config = { required: ["resistance"], min: 1, max: 4 };
+  const s2 = r2.students[0];
+  s2.step = 3;
+  s2.target = "resistance";
+  s2.log = [
+    mk("resistance", "개념 오류 의심", "저항이 크면 전류도 크다"),
+    mk("resistance", "근거 있음", "저항이 2배면 전류는 절반이다"),
+  ];
+  s2.retest = mk("resistance", "근거 있음", "저항이 4배면 전류는 1/4배다");
+  const t2 = conceptTrajectory(r2, s2, "resistance");
+  assert.equal(t2.outcome, "독립 적용 확인");
+  assert.equal(t2.after, "저항이 2배면 전류는 절반이다");
+  assert.equal(t2.transfer, "저항이 4배면 전류는 1/4배다");
+
+  // 3. 정답 -> 오답(오개념) -> 재교정
+  const r3 = makeRoom("전이3", false);
+  r3.config = { required: ["voltage"], min: 1, max: 4 };
+  const s3 = r3.students[0];
+  s3.step = 3;
+  s3.choice = predictions[0];
+  s3.log = [
+    mk("voltage", "근거 있음", "전압이 2배면 전류도 2배다"),
+    mk("voltage", "개념 오류 의심", "전압이 3배면 전류는 줄어든다"),
+    mk("voltage", "근거 있음", "저항이 같으면 전압 3배에 전류 3배다"),
+  ];
+  const t3 = conceptTrajectory(r3, s3, "voltage");
+  assert.equal(t3.outcome, "개념 수정");
+  assert.equal(t3.currentState, "이해 근거 확보");
+
+  // 4. 정답 선택 -> 근거 부족 -> 근거 확보 (오개념 없으므로 초기 이해 확인)
+  const r4 = makeRoom("전이4", false);
+  r4.config = { required: ["voltage"], min: 1, max: 4 };
+  const s4 = r4.students[0];
+  s4.step = 3;
+  s4.choice = predictions[0];
+  s4.log = [
+    mk("voltage", "근거 부족", "그냥 두 배 같아요"),
+    mk("voltage", "근거 있음", "저항이 같을 때 전압 3배면 전류도 3배예요"),
+  ];
+  assert.equal(conceptTrajectory(r4, s4, "voltage").outcome, "초기 이해 확인");
+
+  // 5. 힌트 후 정답(연습) -> 독립 재확인 실패
+  const r5 = makeRoom("전이5", false);
+  r5.config = { required: ["resistance"], min: 1, max: 4 };
+  r5.phase = 4;
+  const s5 = r5.students[0];
+  s5.step = 3;
+  s5.target = "resistance";
+  s5.log = [mk("resistance", "근거 부족", "잘 모르겠어요")];
+  s5.practice = mk("resistance", "근거 있음", "힌트 보고 맞힘");
+  s5.retest = mk("resistance", "근거 부족", "혼자 풀 때는 근거 부족");
+  const t5 = conceptTrajectory(r5, s5, "resistance");
+  assert.equal(t5.outcome, "판단 보류");
+  assert.ok(t5.summary.includes("힌트 연습은 맞혔으나"));
+
+  // 6. 판독 불가 -> 정상 응답
+  const r6 = makeRoom("전이6", false);
+  r6.config = { required: ["voltage"], min: 1, max: 4 };
+  const s6 = r6.students[0];
+  s6.step = 3;
+  s6.choice = predictions[3];
+  s6.log = [
+    mk("voltage", "판독 불가", "???"),
+    mk("voltage", "근거 있음", "전압 3배면 전류도 3배예요"),
+  ];
+  assert.equal(conceptTrajectory(r6, s6, "voltage").outcome, "초기 이해 확인");
+
+  // 7. 수업 종료 -> 미확인 유지
+  const r7 = makeRoom("전이7", false);
+  r7.config = { required: ["voltage"], min: 1, max: 4 };
+  r7.phase = 4;
+  const s7 = r7.students[0];
+  s7.step = 3;
+  s7.log = [mk("voltage", "근거 부족", "모르겠음")];
+  const t7 = conceptTrajectory(r7, s7, "voltage");
+  assert.equal(t7.outcome, "판단 보류");
+  assert.equal(t7.currentState, "추가 확인 필요");
+
+  // 학급 집계 상호배타(중복 없음, 합계 === 제출자 수)
+  const cls = makeRoom("학급집계", false);
+  cls.config = { required: ["resistance"], min: 1, max: 4 };
+  cls.students[0] = s1; // 오개념 재발
+  cls.students[1] = s2; // 독립 적용 확인
+  cls.students[2] = s5; // 판단 보류 -> 추가 확인 필요
+  const sum = classConceptualSummary(cls);
+  assert.equal(sum.submitted, 3);
+  assert.equal(sum.buckets.reduce((a, b) => a + b.count, 0), 3);
+  assert.equal(sum.buckets.find((b) => b.label === "오개념 재발")?.count, 1);
+  assert.equal(sum.buckets.find((b) => b.label === "독립 적용 확인")?.count, 1);
+  assert.equal(sum.buckets.find((b) => b.label === "추가 확인 필요")?.count, 1);
 });

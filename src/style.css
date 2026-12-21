@@ -927,3 +927,25 @@ blockquote {
     justify-content: space-between;
   }
 }
+
+.trajectories {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.trajectories > div {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--soft);
+}
+.trajectories h3 {
+  font-size: 13px;
+  margin: 0 0 6px;
+  color: var(--ink);
+}
+.trajectories strong {
+  font-size: 22px;
+  margin-right: 4px;
+}

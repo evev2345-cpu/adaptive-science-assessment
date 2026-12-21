@@ -5,7 +5,7 @@ import {
   MessageCircleQuestion,
 } from "lucide-react";
 import { LearningRecord } from "./LearningRecord.tsx";
-import { guiding } from "./inquiry.ts";
+import { guiding, classConceptualSummary } from "./inquiry.ts";
 import { LocalSettings } from "./LocalAI.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -161,6 +161,7 @@ export function Teacher({
     })
     .sort((a, b) => priorities.indexOf(a.state) - priorities.indexOf(b.state));
   const review = toReview.length;
+  const changes = classConceptualSummary(room);
 
   return (
     <div className="stack">
@@ -258,6 +259,45 @@ export function Teacher({
           )}
         </div>
       </section>
+      {changes.submitted > 0 && (
+        <section aria-label="학급 개념 변화 현황">
+          <h2>
+            학급 개념 변화 현황 <em>제출자 {changes.submitted}명</em>
+          </h2>
+          <p>
+            설명 제출자 기준 · 학생 1명당 가장 우선 확인이 필요한 1개 범주에
+            중복 없이 집계합니다.
+          </p>
+          <div className="trajectories">
+            {changes.buckets.map((b) => (
+              <div key={b.label}>
+                <h3>{b.label}</h3>
+                <strong>{b.count}명</strong> / {changes.submitted}명
+                {b.members.length > 0 && (
+                  <div className="links">
+                    {b.members.map((i) => {
+                      const target = "student-" + i;
+                      return (
+                        <a
+                          key={i}
+                          href={"#" + target}
+                          onClick={() => {
+                            const detail = document.getElementById(target);
+                            if (detail instanceof HTMLDetailsElement)
+                              detail.open = true;
+                          }}
+                        >
+                          {nameOf(i)}
+                        </a>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="lesson">
         <div className="row wrap">
           <h2 className="wrap">

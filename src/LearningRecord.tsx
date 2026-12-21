@@ -109,17 +109,17 @@ export function LearningRecord({
           {calculationFeedback(s).map((line, i) => (
             <p key={i}>{line}</p>
           ))}
-          {conceptualChanges(s).length > 0 && (
+          {conceptualChanges(room, s).length > 0 && (
             <div className="reflection">
               <h4>개념 변화 추적</h4>
-              {conceptualChanges(s).map((tr) => (
+              {conceptualChanges(room, s).map((tr) => (
                 <div key={tr.id}>
                   <b>
                     {concepts[tr.id].label} · {tr.outcome}
                   </b>
-                  {tr.before && <p>처음 생각 · {tr.before}</p>}
-                  {tr.after && <p>수정 후 · {tr.after}</p>}
-                  {tr.transfer && <p>추가 확인 · {tr.transfer}</p>}
+                  {tr.before && <p>이전 생각 · {tr.before}</p>}
+                  {tr.after && <p>수업 근거 · {tr.after}</p>}
+                  {tr.transfer && <p>독립·추가 적용 · {tr.transfer}</p>}
                   <small>{tr.summary}</small>
                 </div>
               ))}
