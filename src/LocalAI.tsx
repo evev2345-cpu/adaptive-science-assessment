@@ -1,0 +1,213 @@
+import { useState } from "react";
+import type { Room, Student } from "./classroom.ts";
+import { ids, concepts, predictions } from "./content.ts";
+import type { Evidence, Poe } from "./engine.ts";
+async function request(path: string, body?: object) {
+  const res = await fetch("/api/local/" + path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Science-Lab": "1", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error || "진단 실패");
+  return result;
+}
+export function analyze(
+  model: string,
+  { choice, reason, rows, explain }: Poe,
+): Promise<Evidence[]> {
+  const unique = [
+    ...new Map(rows.map(({ v, r }) => [v + "-" + r, { v, r }])).values(),
+  ];
+  return request("diagnose", {
+    model,
+    input: { choice, reason, explain, rows: unique },
+  });
+}
+export function useTask() {
+  const [busy, B] = useState(false),
+    [error, E] = useState("");
+  async function run(job: () => Promise<void>) {
+    if (busy) return;
+    E("");
+    B(true);
+    try {
+      await job();
+    } catch (e) {
+      E(e instanceof Error ? e.message : "요청에 실패했습니다.");
+    } finally {
+      B(false);
+    }
+  }
+  return { run, busy, error };
+}
+const example: Poe = {
+  choice: predictions[0],
+  reason: "뭔가... 그렇게 될것 같음",
+  rows: [
+    { v: 3, r: 6 },
+    { v: 6, r: 6 },
+  ],
+  explain:
+    "저항을 그대로 두면 전압을 올렸을때 전류도 늘어나요! 저항을 높이면 전류는 떨어질 것 같아요",
+};
+function Sample({ model }: { model: string }) {
+  const [report, set] = useState<Evidence[]>();
+  const { busy, run, error } = useTask();
+  return (
+    <details>
+      <summary>예시 답안 테스트</summary>
+      <p>
+        예측 · {example.choice} — {example.reason}
+        <br />
+        관찰 · 6 Ω에서 3 V → 0.5 A, 6 V → 1 A<br />
+        설명 · {example.explain}
+      </p>
+      <button
+        className="pale"
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            set(undefined);
+            set(await analyze(model, example));
+          })
+        }
+      >
+        {busy ? "분석 중…" : "예시 답안 분석"}
+      </button>
+      <small>
+        학급 결과에 저장되지 않습니다. 첫 실행 시 모델을 불러오는 데 시간이 걸릴
+        수 있습니다.
+      </small>
+      {error && <p role="alert">{error}</p>}
+      {report && <Report log={report} />}
+    </details>
+  );
+}
+export function LocalSettings({
+  room,
+  save,
+}: {
+  room: Room;
+  save: () => void;
+}) {
+  const [models, set] = useState<string[]>([]);
+  const { run, busy, error } = useTask();
+  return (
+    <section>
+      <div className="row wrap">
+        <h2>서술형 진단</h2>
+        <div className="row wrap">
+          <select
+            aria-label="서술형 진단 모델"
+            value={room.model ?? ""}
+            onChange={(e) => {
+              room.model = e.target.value || undefined;
+              save();
+            }}
+          >
+            <option value="">Mock AI · 테스트용</option>
+            {[...new Set([...models, ...(room.model ? [room.model] : [])])].map(
+              (m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ),
+            )}
+          </select>
+          <button
+            className="pale"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const list: string[] = await request("models");
+                set(list);
+                if (!list.length)
+                  throw Error(
+                    "로컬 Gemma 4가 없습니다. PowerShell에서 ollama list를 확인하세요.",
+                  );
+              })
+            }
+          >
+            {busy ? "확인 중…" : "Ollama 모델 찾기"}
+          </button>
+        </div>
+      </div>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : (
+        models.length > 0 && (
+          <p role="status">
+            Gemma 4 모델 {models.length}개를 찾았습니다.{" "}
+            {room.model
+              ? "선택한 모델로 예시 답안을 분석해 보세요."
+              : "목록에서 사용할 모델을 선택하세요."}
+          </p>
+        )
+      )}
+      <p>
+        {room.model
+          ? "새 설명을 제출하면 이 PC의 Ollama로 예측과 설명, 측정값을 보냅니다. 기존 답안은 아래 응답 이력에서 개별 재진단할 수 있습니다."
+          : "Ollama를 실행하고 모델을 찾은 뒤 선택하세요. 선택 전에는 테스트용 규칙으로 진단합니다."}{" "}
+        선택형 후속 문항과 과제는 규칙으로 채점합니다.
+      </p>
+      {room.model && <Sample key={room.model} model={room.model} />}
+    </section>
+  );
+}
+function Report({ log }: { log: Evidence[] }) {
+  return (
+    <>
+      <h4>서술형 진단 · {log[0]?.model ?? "Mock AI (테스트용)"}</h4>
+      {log.slice(0, ids.length).map((e) => (
+        <div key={e.id} className="finding">
+          <strong>
+            {concepts[e.id].label} <small>[{e.id}]</small>
+          </strong>{" "}
+          · {e.correct === null ? "" : e.correct ? "정답 · " : "오답 · "}
+          {e.mark}
+          {e.model && (
+            <>
+              <p>{e.response ? "“" + e.response + "”" : "인용할 근거 없음"}</p>
+              <small>{e.note}</small>
+            </>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+export type Diagnose = (student: Student) => Promise<void>;
+export function Review({
+  s,
+  room,
+  diagnose,
+}: {
+  s: Student;
+  room: Room;
+  diagnose: Diagnose;
+}) {
+  const { run, busy, error } = useTask();
+  return (
+    <>
+      <p>학생 설명 · {s.explain}</p>
+      {room.model && room.phase !== 4 && (
+        <button
+          className="pale"
+          disabled={busy}
+          onClick={() => run(() => diagnose(s))}
+        >
+          {busy ? "로컬 분석 중…" : "Gemma로 다시 진단"}
+        </button>
+      )}
+      {error && <p role="alert">{error} 기존 결과를 유지했습니다.</p>}
+      <Report log={s.log} />
+      {s.prior?.map((log, i) => (
+        <details key={i}>
+          <summary>이전 진단 {i + 1}</summary>
+          <Report log={log} />
+        </details>
+      ))}
+    </>
+  );
+}

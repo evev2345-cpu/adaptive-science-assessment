@@ -11,6 +11,7 @@ export default defineConfig({
     },
   },
   webServer: {
+    env: { OLLAMA_LOCAL_PORT: "11499" },
     command:
       "npm run dev -- --host 127.0.0.1 --port 5178 --strictPort --bypass-lock",
     url: "http://127.0.0.1:5178",

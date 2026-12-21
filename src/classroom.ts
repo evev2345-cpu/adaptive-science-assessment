@@ -14,12 +14,14 @@ export type Student = Poe & {
   step: number;
   actions: Point[];
   log: Evidence[];
+  prior?: Evidence[][];
   reviewed?: boolean;
   practice?: Evidence;
   retest?: Evidence;
   target?: Id;
 };
 export type Room = {
+  model?: string;
   name: string;
   phase: number;
   config: Config;

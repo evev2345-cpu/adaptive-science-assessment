@@ -1,3 +1,4 @@
+import { useTask, type Diagnose } from "./LocalAI.tsx";
 import { mock } from "./mock.ts";
 import { useState } from "react";
 import {
@@ -18,7 +19,12 @@ import {
 import { concepts, predictions, promptP } from "./content.ts";
 import { bank, type Question } from "./bank.ts";
 import { status, type Evidence } from "./engine.ts";
-export type Props = { s: Student; room: Room; save: () => void };
+export type Props = {
+  diagnose: Diagnose;
+  s: Student;
+  room: Room;
+  save: () => void;
+};
 function Choices({
   items,
   value,
@@ -129,12 +135,14 @@ export function Homework({ s, room, save }: Props) {
     </section>
   );
 }
-export function Worksheet({ s, room, save }: Props) {
+export function Worksheet({ s, room, save, diagnose }: Props) {
   const k = s.step,
     q = room.phase === 3 ? next(s, room.config) : undefined,
     closed = room.phase === 4;
   const waiting = !closed && k > room.phase;
+  const { run, busy, error } = useTask();
   const advance = () => {
+    if (k === 2 && room.model) return run(() => diagnose(s));
     submitStage(s, room);
     save();
   };
@@ -169,7 +177,9 @@ export function Worksheet({ s, room, save }: Props) {
         ))}
       </div>
       {(closed || (k === 3 && !waiting)) && (
-        <small>테스트용 Mock AI · 실제 이해도 판정에 사용할 수 없습니다.</small>
+        <small>
+          {s.log[0]?.model ?? "테스트용 Mock AI"} · 선생님의 검토가 필요합니다.
+        </small>
       )}
       {waiting ? (
         <div role="status">
@@ -271,6 +281,7 @@ export function Worksheet({ s, room, save }: Props) {
           {k !== 1 && (
             <>
               <textarea
+                disabled={busy}
                 aria-label={k ? "설명" : "예측 이유"}
                 value={k ? s.explain : s.reason}
                 maxLength={500}
@@ -292,13 +303,20 @@ export function Worksheet({ s, room, save }: Props) {
           )}
           <button
             className="wide primary"
-            disabled={!ready(s, room)}
+            disabled={busy || !ready(s, room)}
             onClick={advance}
           >
-            {["예측 제출", "관찰 기록 제출", "설명 제출"][k]}
+            {busy
+              ? "Gemma 분석 중…"
+              : ["예측 제출", "관찰 기록 제출", "설명 제출"][k]}
             <ArrowRight />
           </button>
         </>
+      )}
+      {error && (
+        <p role="alert">
+          {error} 설명은 저장되어 있습니다. 다시 제출해 주세요.
+        </p>
       )}
       {room.feedback && (
         <p className="notice">선생님 피드백 · {room.feedback}</p>

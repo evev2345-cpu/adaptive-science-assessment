@@ -11,8 +11,9 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/noto-sans-kr";
 import "./style.css";
-import { unit } from "./content.ts";
-import { makeRoom, type Room } from "./classroom.ts";
+import { analyze } from "./LocalAI.tsx";
+import { unit, ids } from "./content.ts";
+import { makeRoom, type Student, type Room } from "./classroom.ts";
 import { Circuit } from "./Circuit.tsx";
 import { Teacher, nameOf } from "./Teacher.tsx";
 import { Worksheet, Homework } from "./Worksheet.tsx";
@@ -65,7 +66,30 @@ function App() {
     localStorage.setItem(key, JSON.stringify(latest));
     set(latest);
   }
-  const props = { room, s, save };
+  async function diagnose(student: Student) {
+    const model = room.model;
+    const position = room.students.indexOf(student);
+    if (!model || room.phase === 4 || position < 0 || student.step < 2)
+      throw Error("진단 설정을 확인하세요.");
+    const snapshot = JSON.stringify(student);
+    const evidence = await analyze(model, student);
+    const latest = read(),
+      target = latest[group],
+      current = target.students[position];
+    if (
+      target.phase === 4 ||
+      target.model !== model ||
+      JSON.stringify(current) !== snapshot
+    )
+      throw Error("수업 또는 답안이 변경되어 분석 결과를 적용하지 않았습니다.");
+    if (current.step === 3)
+      (current.prior ??= []).push(current.log.slice(0, ids.length));
+    current.log = [...evidence, ...current.log.slice(ids.length)];
+    current.step = 3;
+    localStorage.setItem(key, JSON.stringify(latest));
+    set(latest);
+  }
+  const props = { room, s, save, diagnose };
   const observing = s.step === 1 && room.phase >= 1 && room.phase < 4;
   const explaining = s.step === 2 && room.phase >= 2 && room.phase < 4;
   return (
@@ -153,8 +177,8 @@ function App() {
           )}
         </div>
         <footer>
-          가상 학급 전용 · Mock AI는 테스트용 규칙으로 실제 학생의 이해도를
-          판정하지 않습니다. 실명이나 개인정보를 입력하지 마세요.
+          가상 학급 전용 · {room.model ?? "Mock AI (테스트용)"} · 진단 결과는
+          교사 검토가 필요합니다. 실명이나 개인정보를 입력하지 마세요.
           <br />
           {unit.curriculum} 교육과정 · 세부 진단 항목은 시연용입니다.
         </footer>

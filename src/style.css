@@ -650,3 +650,16 @@ fieldset {
     padding: 10px;
   }
 }
+.finding {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.finding p {
+  margin: 5px 0;
+}
+[role="alert"] {
+  color: #ac3412;
+}
+select {
+  max-width: 100%;
+}

@@ -9,8 +9,15 @@ export type Poe = {
 };
 export type Config = { required: Id[]; min: number; max: number };
 export type Mark =
-  "근거 있음" | "근거 부족" | "계산 실수" | "개념 오류 의심" | "판독 불가";
+  | "정성적 근거"
+  | "근거 있음"
+  | "근거 부족"
+  | "계산 실수"
+  | "개념 오류 의심"
+  | "판독 불가";
 export type Evidence = {
+  model?: string;
+  note?: string;
   id: Id;
   prompt: string;
   response: string;

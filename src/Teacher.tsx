@@ -1,3 +1,4 @@
+import { LocalSettings, Review } from "./LocalAI.tsx";
 import { useState } from "react";
 import {
   summary,
@@ -11,7 +12,12 @@ import { statuses } from "./engine.ts";
 import { concepts, ids } from "./content.ts";
 import type { Props } from "./Worksheet.tsx";
 export const nameOf = (i: number) => "학생 " + String(i + 1).padStart(2, "0");
-export function Teacher({ room, save, rooms }: Props & { rooms: Room[] }) {
+export function Teacher({
+  room,
+  save,
+  rooms,
+  diagnose,
+}: Props & { rooms: Room[] }) {
   const { students, config: c, phase } = room,
     closed = phase === 4;
   const a = summary(room),
@@ -27,7 +33,7 @@ export function Teacher({ room, save, rooms }: Props & { rooms: Room[] }) {
       <section className="lesson">
         <div className="row wrap">
           <h2>
-            수업 진행 <em>테스트용 Mock AI</em>
+            수업 진행 <em>{room.model ?? "테스트용 Mock AI"}</em>
           </h2>
           {closed ? (
             <b>종료 · 결과 저장됨</b>
@@ -102,6 +108,7 @@ export function Teacher({ room, save, rooms }: Props & { rooms: Room[] }) {
           </>
         )}
       </section>
+      {!closed && <LocalSettings room={room} save={save} />}
       <div className="metrics">
         {[
           ["참여 학생", a.participating + " / " + students.length],
@@ -174,7 +181,7 @@ export function Teacher({ room, save, rooms }: Props & { rooms: Room[] }) {
         ) : (
           <p>두 명 이상에게서 발견된 후보가 없습니다.</p>
         )}
-        <h4>Mock AI 학급 피드백 제안</h4>
+        <h4>규칙 기반 학급 피드백 제안</h4>
         <textarea
           aria-label="피드백"
           value={draft ?? (room.feedback || suggestion)}
@@ -333,13 +340,14 @@ export function Teacher({ room, save, rooms }: Props & { rooms: Room[] }) {
             <p>
               측정 · {s.rows.map((a) => a.v + " V " + a.r + " Ω").join(", ")}
             </p>
-            {[...s.log, s.practice, s.retest].map(
+            {s.step === 3 && <Review room={room} s={s} diagnose={diagnose} />}
+            {[...s.log.slice(ids.length), s.practice, s.retest].map(
               (e, j) =>
                 e && (
                   <p key={j}>
-                    {j === s.log.length
+                    {j === Math.max(0, s.log.length - ids.length)
                       ? "연습"
-                      : j > s.log.length
+                      : j > Math.max(0, s.log.length - ids.length)
                         ? "재확인"
                         : "수업"}{" "}
                     [{e.id}] {e.prompt}
