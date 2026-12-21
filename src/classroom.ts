@@ -74,13 +74,10 @@ export function assign(room: Room) {
 }
 export function summary(room: Room, after = false) {
   const submitted = room.students.filter((s) => s.step === 3);
+  const history = (s: Student) =>
+    after && s.retest ? [...s.log, s.retest] : s.log;
   const state = (s: Student, id: Id) =>
-    status(
-      after && s.retest ? [...s.log, s.retest] : s.log,
-      id,
-      room.config.min,
-      room.phase === 4,
-    );
+    status(history(s), id, room.config.min, room.phase === 4);
   const stats = room.config.required.map((id) => ({
     id,
     counts: statuses.map(
@@ -88,7 +85,7 @@ export function summary(room: Room, after = false) {
     ),
     suspects: submitted.filter((s) =>
       [statuses[2], statuses[3]].some(
-        (x) => status(s.log, id, room.config.min) === x,
+        (x) => status(history(s), id, room.config.min) === x,
       ),
     ).length,
   }));

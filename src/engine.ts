@@ -17,6 +17,9 @@ export type Mark =
   | "판독 불가";
 export type Evidence = {
   model?: string;
+  revision?: number;
+  stage?: "예측" | "설명";
+  calculation?: import("./calculation.ts").Calculation;
   note?: string;
   id: Id;
   prompt: string;
@@ -24,6 +27,7 @@ export type Evidence = {
   correct: boolean | null;
   mark: Mark;
 };
+export const rubricRevision = 2;
 export const statuses = [
   "이해 근거 확보",
   "추가 확인 필요",
@@ -41,7 +45,7 @@ export function status(log: Evidence[], id: Id, min: number, closed = false) {
       hits = 0;
       errors++;
     }
-    if (e.mark === "근거 있음" || e.mark === "계산 실수") {
+    if (e.mark === "근거 있음") {
       hits++;
       errors = 0;
     }

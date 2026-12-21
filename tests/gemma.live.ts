@@ -1,0 +1,51 @@
+// Opt-in only. Uses synthetic inputs, never a browser's saved student data.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ollama } from "../server/ollama.ts";
+import { makeRoom } from "../src/classroom.ts";
+import { predictions, type Id } from "../src/content.ts";
+import type { Mark, Poe } from "../src/engine.ts";
+
+const students = makeRoom("로컬 검증", true).students;
+const model = process.env.GEMMA_MODEL || "gemma4:e4b";
+const cases: [string, Poe, Partial<Record<Id, Mark>>][] = [
+  ["03", students[2], { apply: "계산 실수" }],
+  ["08", students[7], { resistance: "정성적 근거", data: "근거 있음" }],
+  ["09", students[8], { resistance: "정성적 근거", data: "근거 있음" }],
+  [
+    "12 유형 (재구성)",
+    {
+      choice: predictions[2],
+      reason: "전압이 높아지면 저항도 커져서 전류는 그대로일 것이다.",
+      rows: [
+        { v: 3, r: 6 },
+        { v: 6, r: 6 },
+      ],
+      explain:
+        "저항을 6Ω으로 고정했더니 3V에서 0.5A, 6V에서 1A였다. 전압이 두 배일 때 전류도 두 배가 됐다. 같은 전압에서 저항을 높이면 전류도 커진다.",
+    },
+    { voltage: "근거 있음", data: "근거 있음", resistance: "개념 오류 의심" },
+  ],
+];
+for (const [name, p, expected] of cases) {
+  test(model + " 실제 요청 · " + name, async () => {
+    const log = await ollama(model).diagnose(p);
+    console.table(
+      log.map(({ id, stage, correct, mark, response, note }) => ({
+        id,
+        stage,
+        correct,
+        mark,
+        response,
+        note,
+      })),
+    );
+    for (const e of log) {
+      if (e.response)
+        assert.ok(
+          (e.stage === "예측" ? p.reason : p.explain).includes(e.response),
+        );
+      if (expected[e.id]) assert.equal(e.mark, expected[e.id], e.id);
+    }
+  });
+}

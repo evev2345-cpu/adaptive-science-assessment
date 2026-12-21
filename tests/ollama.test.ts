@@ -49,6 +49,10 @@ test("Ollama 목록에서 로컬 Gemma 4만 선택하며 측정값과 답안만 
     assert.deepEqual(body.format.required, ids);
     assert.equal(body.stream, false);
     const sent = JSON.parse(body.messages[1].content);
+    assert.match(sent.question.P, /저항을 6 Ω/);
+    assert.match(sent.question.E, /저항만 높이면/);
+    assert.equal(sent.explain, input.explain);
+    assert.equal(sent.reason, input.reason);
     assert.deepEqual(Object.keys(sent).sort(), [
       "choice",
       "explain",

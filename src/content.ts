@@ -49,3 +49,8 @@ export const predictions = [
 ];
 export const promptP =
   "저항을 6 Ω으로 고정하고 전압을 3 V에서 6 V로 높이면 전류는 어떻게 변할까요?";
+
+export const explainTitle = "예측과 관찰 결과를 비교해 보세요.";
+export const explainTask =
+  "측정한 전압과 전류를 단위와 함께 쓰고, 두 값의 관계를 설명하세요. 저항만 높이면 전류는 어떻게 될까요?";
+export const promptE = explainTitle + " " + explainTask;

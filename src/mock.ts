@@ -1,30 +1,19 @@
-import { concepts, ids, predictions, promptP } from "./content.ts";
-import { amps, type Mark } from "./engine.ts";
+import { concepts, ids, predictions, promptP, promptE } from "./content.ts";
+import { application } from "./calculation.ts";
+import { observations } from "./observations.ts";
+import { type Mark } from "./engine.ts";
 import type { AIProvider } from "./provider.ts";
 export const mock: AIProvider<false> = {
   diagnose({ choice, reason, rows, explain }) {
     const text = (reason + " " + explain).replaceAll(/\s/g, "").toLowerCase();
-    const matches = [
-      ...text.matchAll(
-        /(\d+(?:\.\d+)?)(?:v|볼트).{0,5}?(\d+(?:\.\d+)?)(?:a|암페어)/g,
-      ),
-    ];
-    const cited = rows.filter((a) =>
-      matches.some(
-        (m) => +m[1] === a.v && Math.abs(+m[2] - amps(a.v, a.r)) < 0.00051,
-      ),
-    );
-    const observed = cited.some((a) =>
-      cited.some((b) => a.r === b.r && a.v !== b.v),
-    );
-    const calc = text.match(
-      /(\d+(?:\.\d+)?)[/÷](\d+(?:\.\d+)?)=(\d+(?:\.\d+)?)/,
-    );
-    const slip =
-      calc &&
-      +calc[2] > 0 &&
-      Math.abs(+calc[1] / +calc[2] - +calc[3]) > 0.00051;
+    const poe = { choice, reason, rows, explain };
+    const observed = !!observations(poe).quote;
     return ids.map((id) => {
+      if (id === "apply") {
+        const result = application(poe);
+        if (result)
+          return { id, prompt: promptE, stage: "설명" as const, ...result };
+      }
       const error =
         (id === "resistance" &&
           /저항.{0,5}(커|크|높|증가|두배).{0,8}전류.{0,4}(커|크|증가|늘|두배)|저항.{0,5}전류.{0,3}정비례|전류.{0,5}저항.{0,3}정비례/.test(
@@ -35,27 +24,22 @@ export const mock: AIProvider<false> = {
             text,
           ));
       const supported =
-        (concepts[id].pattern.test(text) || (id === "data" && observed)) &&
+        (id === "data"
+          ? observed
+          : id !== "apply" && concepts[id].pattern.test(text)) &&
         !/아니|않|아님/.test(text);
       const mark: Mark = error
         ? "개념 오류 의심"
-        : id === "apply" && slip && supported
-          ? "계산 실수"
-          : supported
-            ? "근거 있음"
-            : !/[가-힣a-z0-9]/.test(text)
-              ? "판독 불가"
-              : "근거 부족";
+        : supported
+          ? "근거 있음"
+          : !/[가-힣a-z0-9]/.test(text)
+            ? "판독 불가"
+            : "근거 부족";
       return {
         id,
         prompt: promptP,
         response: [choice, reason, explain].join(" · "),
-        correct:
-          id === "voltage"
-            ? choice === predictions[0]
-            : id === "apply" && slip
-              ? false
-              : null,
+        correct: id === "voltage" ? choice === predictions[0] : null,
         mark,
       };
     });

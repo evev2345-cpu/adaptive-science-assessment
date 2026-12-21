@@ -8,13 +8,16 @@ import {
   openNext,
   type Room,
 } from "./classroom.ts";
-import { statuses } from "./engine.ts";
+import { statuses, rubricRevision } from "./engine.ts";
 import { concepts, ids } from "./content.ts";
 import type { Props } from "./Worksheet.tsx";
 export const nameOf = (i: number) => "학생 " + String(i + 1).padStart(2, "0");
 function ClassReview({ room, diagnose }: Pick<Props, "room" | "diagnose">) {
   const submitted = room.students.filter((s) => s.step === 3);
-  const pending = submitted.filter((s) => s.log[0]?.model !== room.model);
+  const pending = submitted.filter(
+    (s) =>
+      s.log[0]?.model !== room.model || s.log[0]?.revision !== rubricRevision,
+  );
   const [active, setActive] = useState("");
   const [failures, setFailures] = useState<string[]>([]);
   const [stopping, stop] = useState(false);
@@ -80,8 +83,9 @@ function ClassReview({ room, diagnose }: Pick<Props, "room" | "diagnose">) {
         aria-label="학급 분석 진행률"
       />
       <p>
-        미제출자와 같은 모델로 이미 분석한 학생은 제외합니다. 한 명씩 결과를
-        저장하고 학급 집계에 반영합니다. 이전 진단은 응답 이력에 남습니다.
+        미제출자와 같은 모델·같은 진단 기준으로 분석한 학생은 제외합니다. 한
+        명씩 결과를 저장하고 학급 집계에 반영합니다. 이전 진단은 응답 이력에
+        남습니다.
       </p>
       {failures.length > 0 && (
         <div role="alert">

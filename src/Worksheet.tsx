@@ -16,7 +16,13 @@ import {
   type Room,
   type Student,
 } from "./classroom.ts";
-import { concepts, predictions, promptP } from "./content.ts";
+import {
+  concepts,
+  predictions,
+  promptP,
+  explainTitle,
+  explainTask,
+} from "./content.ts";
 import { bank, type Question } from "./bank.ts";
 import { status, type Evidence } from "./engine.ts";
 export type Props = {
@@ -269,11 +275,8 @@ export function Worksheet({ s, room, save, diagnose }: Props) {
                 </>
               ) : (
                 <>
-                  <h3>예측과 관찰 결과를 비교해 보세요.</h3>
-                  <p>
-                    측정한 전압과 전류를 단위와 함께 쓰고, 두 값의 관계를
-                    설명하세요. 저항만 높이면 전류는 어떻게 될까요?
-                  </p>
+                  <h3>{explainTitle}</h3>
+                  <p>{explainTask}</p>
                 </>
               )}
             </>

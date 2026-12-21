@@ -70,9 +70,17 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     await click("교사 대시보드");
     await page.locator("summary").filter({ hasText: "학생 01" }).click();
     await expect(page.getByText("“" + quote + "”")).toBeVisible();
-    await expect(
-      page.locator(".finding").filter({ hasText: "정성적 근거" }),
-    ).toHaveCount(1);
+    for (const [id, text] of [
+      ["voltage", quote],
+      ["resistance", "저항을 높이면 전류는 떨어질 것 같아요"],
+    ]) {
+      const finding = page
+        .locator(".finding")
+        .filter({ hasText: "[" + id + "]" })
+        .first();
+      await expect(finding).toContainText("정성적 근거");
+      await expect(finding).toContainText("“" + text + "”");
+    }
     await click("Gemma로 다시 진단");
     await expect(page.getByText("이전 진단 1")).toBeVisible();
     await page.getByText("예시 답안 테스트").click();
@@ -115,6 +123,24 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     expect(saved[1].prior[0]).toHaveLength(5);
     expect(saved[10].log).toHaveLength(0);
     expect(saved[11].log).toHaveLength(0);
+    expect(saved[2].log[4].mark).toBe("계산 실수");
+    expect(saved[7].log[2].response).toContain("반비례");
+    // Existing results from the same model but a previous rubric must not be skipped.
+    await page.evaluate(() => {
+      const rooms = JSON.parse(localStorage.getItem("science.demo.v2")!);
+      for (const e of rooms[1].students[2].log) delete e.revision;
+      localStorage.setItem("science.demo.v2", JSON.stringify(rooms));
+    });
+    await page.reload();
+    await page
+      .getByLabel("학급", { exact: true })
+      .selectOption({ label: "2학년 1반" });
+    await click("교사 대시보드");
+    await click("Gemma로 1명 재진단");
+    await expect(page.locator(".class-review")).toContainText(
+      "제출자 10명 중 10명 분석 완료",
+    );
+    expect(attempts).toBe(15);
   } finally {
     server.close();
     server.closeAllConnections();

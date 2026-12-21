@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Room, Student } from "./classroom.ts";
 import { ids, concepts, predictions } from "./content.ts";
-import type { Evidence, Poe } from "./engine.ts";
+import { rubricRevision, type Evidence, type Poe } from "./engine.ts";
 async function request(path: string, body?: object) {
   const res = await fetch("/api/local/" + path, {
     method: body ? "POST" : "GET",
@@ -159,19 +159,29 @@ function Report({ log, previous }: { log: Evidence[]; previous?: Evidence[] }) {
   return (
     <>
       <h4>서술형 진단 · {log[0]?.model ?? "Mock AI (테스트용)"}</h4>
+      {log[0]?.model && log[0].revision !== rubricRevision && (
+        <p>이전 진단 기준으로 분석한 기록입니다.</p>
+      )}
       {log.slice(0, ids.length).map((e) => (
         <div key={e.id} className="finding">
           <strong>
             {concepts[e.id].label} <small>[{e.id}]</small>
           </strong>{" "}
-          · {e.correct === null ? "" : e.correct ? "정답 · " : "오답 · "}
+          ·{" "}
+          {e.correct !== null && (
+            <>
+              {e.id === "voltage" ? "예측 " : "계산 "}
+              {e.correct ? "정답" : "오답"} ·{" "}
+            </>
+          )}
+          {e.stage && e.stage + " 근거 · "}
           {previous && (
             <small>
               이전 {previous.find((old) => old.id === e.id)?.mark} →{" "}
             </small>
           )}
           {e.mark}
-          {e.model && (
+          {(e.model || e.calculation) && (
             <>
               <p>{e.response ? "“" + e.response + "”" : "인용할 근거 없음"}</p>
               <small>{e.note}</small>
