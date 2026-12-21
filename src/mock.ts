@@ -9,7 +9,7 @@ export const mock: AIProvider<false> = {
     const text = (reason + " " + explain).replaceAll(/\s/g, "").toLowerCase();
     const poe = { choice, reason, rows, explain };
     const obs = observations(poe);
-    const observed = !!obs.quote;
+
     return ids.map((id) => {
       if (id === "voltage" || id === "resistance") {
         const claim = relation({ ...poe, reason: "" }, id, obs);
@@ -22,6 +22,15 @@ export const mock: AIProvider<false> = {
           };
         }
       }
+      if (id === "data" && obs.quote)
+        return {
+          id,
+          stage: "설명" as const,
+          prompt: promptE,
+          response: obs.quote,
+          correct: null,
+          mark: "근거 있음" as const,
+        };
       if (id === "apply") {
         const result = application(poe);
         if (result)
@@ -37,9 +46,9 @@ export const mock: AIProvider<false> = {
             text,
           ));
       const supported =
-        (id === "data"
-          ? observed
-          : id !== "apply" && concepts[id].pattern.test(text)) &&
+        id !== "data" &&
+        id !== "apply" &&
+        concepts[id].pattern.test(text) &&
         !/아니|않|아님/.test(text);
       const mark: Mark = error
         ? "개념 오류 의심"

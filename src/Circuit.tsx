@@ -314,7 +314,7 @@ export function Circuit({
               </select>
             </label>
             <svg
-              viewBox="0 0 500 200"
+              viewBox="0 0 500 230"
               aria-label={active.label + " 전류 그래프"}
             >
               <path d="M50 20V165H475" stroke="#8794aa" fill="none" />
@@ -325,11 +325,11 @@ export function Circuit({
                 {ymax}
               </text>
               {[0, 3, 6, 9, 12].map((n) => (
-                <text key={n} x={45 + n * 34} y="185">
+                <text key={n} x={50 + n * 34} textAnchor="middle" y="187">
                   {n}
                 </text>
               ))}
-              <text x="205" y="199">
+              <text x="254" textAnchor="middle" y="217">
                 {axes === "v" ? "전압 (V)" : "저항 (Ω)"}
               </text>
               {points.map((a, i) => (

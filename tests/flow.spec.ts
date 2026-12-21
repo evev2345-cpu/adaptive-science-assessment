@@ -244,7 +244,14 @@ test("두 탐구 그래프와 예측 수정, 개인 피드백 및 교사 기록"
   await expect(
     p.getByLabel("전압 6 V 고정 전류 그래프").locator("circle"),
   ).toHaveCount(2);
+  const chart = p.getByLabel("전압 6 V 고정 전류 그래프");
+  const tick = await chart.getByText("6", { exact: true }).boundingBox();
+  const label = await chart
+    .getByText("저항 (Ω)", { exact: true })
+    .boundingBox();
+  expect(tick!.y + tick!.height).toBeLessThan(label!.y);
   await click("관찰 기록 제출");
+  await expect.poll(() => p.evaluate(() => window.scrollY)).toBe(0);
   const text =
     "3V에서 0.5A, 6V에서 1A. 6Ω에서 1A, 12Ω에서 0.5A. 전압과 전류는 정비례한다. 저항과 전류는 반비례한다.";
   await p.getByLabel("설명", { exact: true }).fill(text);
@@ -261,4 +268,51 @@ test("두 탐구 그래프와 예측 수정, 개인 피드백 및 교사 기록"
   expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );
+});
+
+test("QA · 03 계산 안내와 종료 직전 근거, 보충 대상만 배부", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("학급", { exact: true }).selectOption("1");
+  await page.getByLabel("학생", { exact: true }).selectOption("2");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("교사 대시보드");
+  page.on("dialog", (d) => d.accept());
+  await click("수업 종료 및 저장");
+  await expect(page.locator(".concept-table")).toContainText(
+    "종료 직전 의심 2명",
+  );
+  await expect(page.locator(".audience")).toContainText("보충 대상 7명");
+  await click("보충 대상만 배부");
+  await expect(page.locator(".lesson")).toContainText(
+    "독립 재확인 제출 0 / 7명",
+  );
+  await page.locator("#student-3 > summary").click();
+  await expect(page.locator("#student-3")).toContainText(
+    "종료 직전 · 오개념 의심",
+  );
+  await click("수업 활동");
+  const box = page.locator(".reflection");
+  await expect(box).toContainText("정비례");
+  await expect(box).toContainText("2 A");
+  await expect(box).toContainText("6 V · 6 Ω → 1 A");
+  await page.getByLabel("학생", { exact: true }).selectOption("7");
+  await click("보충 과제");
+  await expect(page.getByText("이번에 받은 과제는 없어요.")).toBeVisible();
+});
+test("QA · 공백 안내와 데스크톱 헤더, 입력 오류 감시", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto("/");
+  const header = page.locator(".bar");
+  await expect(header).toHaveCSS("flex-wrap", "nowrap");
+  const input = page.getByLabel("예측 이유");
+  await input.fill("   ");
+  await expect(page.getByText(/공백 외에/)).toBeVisible();
+  await input.fill("저항을 일정하게 두면 전류는 전압에 정비례한다.");
+  await expect(page.getByText("이 브라우저에 저장")).toBeVisible();
+  expect(errors).toEqual([]);
 });

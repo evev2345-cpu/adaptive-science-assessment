@@ -85,7 +85,21 @@ test("같은 항목의 이력만 제공하고 과거 답 인용과 오답의 승
     undefined,
   );
   const proposal = { mark: "근거 있음", quote: practice.why, note: "확인" };
-  assert.equal(evaluateAttempt("fixture", input, proposal).mark, "근거 부족");
+  // Reject the old quote. The current response independently proves the ratio.
+  const verified = evaluateAttempt("fixture", input, proposal);
+  assert.equal(verified.quote, text);
+  assert.equal(verified.verification, "설명 검증");
+  assert.equal(verified.mark, "근거 있음");
+  const vague = attempt(
+    s,
+    retest,
+    "재확인",
+    retest.answer,
+    retest.why,
+    "처음과 같아요.",
+  );
+  assert.equal(evaluateAttempt("fixture", vague, proposal).mark, "근거 부족");
+  assert.equal(evaluateAttempt("fixture", vague, proposal).quote, undefined);
   proposal.quote = text;
   assert.equal(evaluateAttempt("fixture", input, proposal).mark, "근거 있음");
   assert.notEqual(
@@ -95,6 +109,6 @@ test("같은 항목의 이력만 제공하고 과거 답 인용과 오답의 승
   );
   assert.equal(
     evaluateAttempt("fixture", input, { ...proposal, mark: "근거 부족" }).mark,
-    "근거 부족",
+    "근거 있음",
   );
 });

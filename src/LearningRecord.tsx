@@ -1,8 +1,15 @@
 import { Review } from "./LocalAI.tsx";
 import { concepts, ids } from "./content.ts";
 import { learningState, next } from "./classroom.ts";
-import { statuses, type Evidence } from "./engine.ts";
-import { advice, change, groups, pointText, verdict } from "./inquiry.ts";
+import { status, statuses, type Evidence } from "./engine.ts";
+import {
+  calculationFeedback,
+  advice,
+  change,
+  groups,
+  pointText,
+  verdict,
+} from "./inquiry.ts";
 import { observations } from "./observations.ts";
 import type { Props } from "./Worksheet.tsx";
 
@@ -27,6 +34,7 @@ function Answer({ e, stage }: { e: Evidence; stage: string }) {
       <b>
         {verdict(e)} · {e.mark}
       </b>
+      {e.verification && <em>{e.verification}</em>}
       <details>
         <summary>판정 근거 보기</summary>
         {e.quote && <blockquote>“{e.quote}”</blockquote>}
@@ -66,6 +74,12 @@ export function LearningRecord({
               <div className="row wrap result" key={id}>
                 <b>{concepts[id].label}</b>
                 <span>수업 · {before}</span>
+                {room.phase === 4 &&
+                  status(s.log, id, room.config.min) !== before && (
+                    <small>
+                      종료 직전 · {status(s.log, id, room.config.min)}
+                    </small>
+                  )}
                 {checked && (
                   <strong className={before === after ? "" : "changed"}>
                     재확인 후 · {after}
@@ -75,6 +89,9 @@ export function LearningRecord({
               </div>
             );
           })}
+          {calculationFeedback(s).map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
           {focus && (
             <div className="reflection">
               <b>지도 제안 · {concepts[focus].label}</b>

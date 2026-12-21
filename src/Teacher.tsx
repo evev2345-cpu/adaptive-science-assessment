@@ -13,6 +13,7 @@ import {
   learningState,
   phases,
   assign,
+  assignmentGroup,
   stageProgress,
   openNext,
   type Room,
@@ -120,7 +121,19 @@ export function Teacher({
     after = summary(room, true);
   const common = after.stats.filter((x) => x.suspects >= 2);
   const { count, remaining } = stageProgress(room);
-  const checks = students.filter((s) => s.retest).length;
+  const recipients = students.filter((s) => s.target);
+  const checks = recipients.filter((s) => s.retest).length;
+  const groups = ["보충 대상", "도달 후 복습", "수업 미제출"].map((label) => {
+    const members = students.filter((s) => assignmentGroup(room, s) === label);
+    const assigned = members.filter((s) => s.target);
+    return {
+      label,
+      total: members.length,
+      assigned: assigned.length,
+      remaining: assigned.filter((s) => !s.retest).length,
+    };
+  });
+  const prior = closed ? summary({ ...room, phase: 3 }) : undefined;
   const total = a.submitted * c.required.length;
   const delta = after.achieved - a.achieved;
   const focus = after.stats
@@ -263,34 +276,63 @@ export function Teacher({
           )}
         </div>
         {closed ? (
-          <div className="row wrap assignment">
-            {room.assigned ? (
-              <>
-                <strong>
-                  배부 완료 · 독립 재확인 제출 {checks} / {students.length}명
-                </strong>
-                <span>
-                  미제출 {students.length - checks}명 · 학급 전체 기준
-                </span>
-              </>
-            ) : (
-              <>
-                <span>
-                  학급 전체에 학생별로 한 개념씩 연습과 새 문제를 배부합니다.
-                </span>
-                <button
-                  className="primary"
-                  disabled={!closed}
-                  onClick={() => {
-                    assign(room);
-                    save();
-                  }}
-                >
-                  수업 종료 후 전체 배부
-                </button>
-              </>
-            )}
-          </div>
+          <>
+            <div className="audience">
+              {groups.map((g) => (
+                <div key={g.label}>
+                  <b>
+                    {g.label} {g.total}명
+                  </b>
+                  {room.assigned && (
+                    <small>
+                      {g.assigned
+                        ? `배부 ${g.assigned}명 · 재확인 미제출 ${g.remaining}명`
+                        : "미배부"}
+                    </small>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="row wrap assignment">
+              {room.assigned ? (
+                <>
+                  <strong>
+                    배부 완료 · 독립 재확인 제출 {checks} / {recipients.length}
+                    명
+                  </strong>
+                  <span>
+                    미제출 {recipients.length - checks}명 · 배부 대상 기준
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    한 번만 배부할 수 있습니다. 전체 배부에는 도달 학생의 복습과
+                    수업 미제출자의 기본 연습도 포함됩니다.
+                  </span>
+                  <button
+                    className="primary"
+                    disabled={!groups[0].total}
+                    onClick={() => {
+                      assign(room, true);
+                      save();
+                    }}
+                  >
+                    보충 대상만 배부
+                  </button>
+                  <button
+                    className="pale"
+                    onClick={() => {
+                      assign(room);
+                      save();
+                    }}
+                  >
+                    수업 종료 후 전체 배부
+                  </button>
+                </>
+              )}
+            </div>
+          </>
         ) : (
           <>
             <ol className="track">
@@ -338,7 +380,7 @@ export function Teacher({
                   onClick={() => {
                     if (
                       confirm(
-                        "수업을 종료하고 결과를 저장할까요? 이후에는 응답을 변경할 수 없습니다.",
+                        "수업을 종료하고 결과를 저장할까요? 이후에는 응답을 변경할 수 없습니다. 오개념 의심 1회와 판독 불가는 추가 확인 필요로 집계하고 원래 기록은 보존합니다.",
                       )
                     ) {
                       room.phase = 4;
@@ -363,6 +405,16 @@ export function Teacher({
             ? "수업 종료 시점 → 독립 재확인 반영 후입니다. 연습 답안은 제외합니다."
             : "추가 확인 비율은 제출한 필수 항목 전체를 기준으로 계산합니다."}
         </p>
+        {prior && (
+          <div className="tip wrap">
+            종료 시 오개념 의심 1회와 판독 불가를 추가 확인 필요로 묶었습니다.
+            과제는 종료 직전 기록을 따릅니다.
+            <small>
+              추가 확인·판독 불가 {prior.pending}건 → 종료 시 {a.pending}건 ·
+              응답 변화 없이 분류만 변경
+            </small>
+          </div>
+        )}
         <div className="scroll">
           <table className="concept-table">
             <thead>
@@ -378,6 +430,14 @@ export function Teacher({
                 <tr key={x.id}>
                   <td>
                     {concepts[x.id].label}
+                    {prior &&
+                      prior.stats[row].counts[2] + prior.stats[row].counts[4] >
+                        0 && (
+                        <small>
+                          종료 직전 의심 {prior.stats[row].counts[2]}명 · 판독
+                          불가 {prior.stats[row].counts[4]}명
+                        </small>
+                      )}
                     {room.assigned &&
                       x.counts[0] !== a.stats[row].counts[0] && (
                         <small>

@@ -43,6 +43,11 @@ export function observations({ rows, explain }: Poe) {
         const left =
           explain
             .slice(0, a.match.index)
+            // Scope negation to the reported measurement, not a prior prediction.
+            .split(
+              /(?:줄\s*알았|생각했|예상했|예측했)(?:는데|지만)|(?:그런데|하지만|실제로는|관찰해\s*보니)/,
+            )
+            .at(-1)!
             .split(/[!?。\n]|\.(?!\d)/)
             .at(-1) ?? "";
         const right = explain

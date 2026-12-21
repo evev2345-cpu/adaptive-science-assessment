@@ -877,3 +877,53 @@ blockquote {
     gap: 3px;
   }
 }
+.audience {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 16px;
+}
+.audience div {
+  background: #f4f7fc;
+  border-radius: 10px;
+  padding: 12px;
+}
+.audience small,
+.lesson .tip small {
+  display: block;
+  color: #506180;
+}
+.assignment span {
+  flex: 1 1 340px;
+}
+.answer > em {
+  margin-left: 8px;
+}
+.concept-table td:first-child small {
+  white-space: normal;
+  max-width: 155px;
+}
+@media (min-width: 1021px) {
+  .bar {
+    height: 64px;
+    gap: clamp(18px, 3vw, 44px);
+    white-space: nowrap;
+  }
+  .crumb {
+    margin-top: 20px;
+  }
+  .title {
+    margin-bottom: 18px;
+  }
+}
+@media (max-width: 640px) {
+  .audience {
+    grid-template-columns: 1fr;
+  }
+  .audience div {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}

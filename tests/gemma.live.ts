@@ -80,6 +80,18 @@ test(model + " 실제 요청 · 같은 개념 후속 → 보충 → 재확인", 
     input.context,
   );
   console.table([s.log.at(-1), s.practice, result]);
+  assert.equal(s.practice.mark, "근거 있음");
   assert.equal(result.mark, "근거 있음");
   assert.ok(result.quote && text.includes(result.quote));
+});
+
+test(model + " 실제 요청 · 04 후속 직접 설명", async () => {
+  const { attempt } = await import("../src/attempt.ts");
+  const { probes } = await import("../src/bank.ts");
+  const q = probes.resistance;
+  const text = "같은 전압에서 저항이 2배가 되면 전류는 절반이 된다.";
+  const input = attempt(students[3], q, "후속", q.answer, q.why, text);
+  const result = await ollama(model).check(q, q.answer, q.why, input.context);
+  assert.equal(result.mark, "근거 있음");
+  assert.equal(result.quote, text);
 });

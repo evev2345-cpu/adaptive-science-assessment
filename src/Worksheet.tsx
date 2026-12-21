@@ -1,4 +1,4 @@
-import { advice, change, excerpt } from "./inquiry.ts";
+import { calculationFeedback, advice, change, excerpt } from "./inquiry.ts";
 
 import { useTask, type Diagnose } from "./LocalAI.tsx";
 import { attempt, type Attempt, type Stage } from "./attempt.ts";
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   phases,
+  assignmentGroup,
   learningState,
   next,
   submitStage,
@@ -87,7 +88,7 @@ function Quiz({
   room,
   submitAnswer,
 }: Pick<Props, "s" | "room" | "submitAnswer"> & { q: Question; stage: Stage }) {
-  const { run, busy, error } = useTask();
+  const { run, busy, error, seconds } = useTask();
   const [explanation, setExplanation] = useState("");
   const [a, A] = useState(""),
     [r, R] = useState("");
@@ -125,6 +126,11 @@ function Quiz({
           {busy ? "답과 이유를 살펴보고 있어요…" : "응답 제출"} <ArrowRight />
         </button>
       </fieldset>
+      {busy && room.model && (
+        <p role="status">
+          처음에는 모델을 불러오는 데 시간이 걸려요. · {seconds}초
+        </p>
+      )}
       {error && (
         <p role="alert">{error} 답을 제출하지 못했어요. 다시 제출해 주세요.</p>
       )}
@@ -137,7 +143,11 @@ export function Homework({ s, room, save, submitAnswer }: Props) {
     return (
       <section>
         <h2>보충 과제</h2>
-        <p>아직 과제가 없어요. 선생님이 과제를 보내면 여기에서 풀 수 있어요.</p>
+        <p>
+          {room.assigned
+            ? "이번에 받은 과제는 없어요."
+            : "아직 과제가 없어요. 선생님이 과제를 보내면 여기에서 풀 수 있어요."}
+        </p>
       </section>
     );
   const index = s.practice ? 3 : 2;
@@ -151,7 +161,11 @@ export function Homework({ s, room, save, submitAnswer }: Props) {
             ? "힌트 없이 새 문제 풀기"
             : s.practice
               ? "연습 문제 풀이"
-              : "보충 연습"}
+              : assignmentGroup(room, s) === "도달 후 복습"
+                ? "복습"
+                : s.step === 3
+                  ? "보충 연습"
+                  : "기본 연습"}
       </h2>
       {s.retest ? (
         <>
@@ -171,7 +185,9 @@ export function Homework({ s, room, save, submitAnswer }: Props) {
           <p>
             새 문제에서 쓴 답 · {s.retest.response}
             <br />
-            {answerText[s.retest.mark]}
+            {s.retest.verification === "교사 확인"
+              ? "직접 쓴 설명은 선생님과 함께 확인해 봐요."
+              : answerText[s.retest.mark]}
           </p>
           <small>{s.retest.model ?? "테스트용 규칙 채점"}</small>
           <div className="reflection">
@@ -246,7 +262,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
     q = room.phase === 3 ? next(s, room.config) : undefined,
     closed = room.phase === 4;
   const waiting = !closed && k > room.phase;
-  const { run, busy, error } = useTask();
+  const { run, busy, error, seconds } = useTask();
   const advance = () => {
     if (k === 2 && room.model) return run(() => diagnose(s));
     submitStage(s, room);
@@ -317,6 +333,9 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
                 <small>관찰 뒤 내가 쓴 설명</small>
                 <blockquote>{s.explain}</blockquote>
                 <p>{change(s)}</p>
+                {calculationFeedback(s).map((line, i) => (
+                  <p key={i}>{line}</p>
+                ))}
                 <small>
                   내 답과 진단 기록을 바탕으로 만든 안내예요. · 규칙 기반
                 </small>
@@ -448,6 +467,13 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
                   save();
                 }}
               />
+              {(k ? s.explain : s.reason).length > 0 &&
+                !(k ? s.explain : s.reason).trim() && (
+                  <small role="status">
+                    공백 외에 {k ? "설명을" : "예측한 이유를"} 한 글자 이상 적어
+                    주세요.
+                  </small>
+                )}
               <small className="counter">
                 {(k ? s.explain : s.reason).length} / 500
               </small>
@@ -464,6 +490,11 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
             <ArrowRight />
           </button>
         </>
+      )}
+      {busy && room.model && (
+        <p role="status">
+          처음에는 모델을 불러오는 데 시간이 걸려요. · {seconds}초
+        </p>
       )}
       {error && (
         <p role="alert">

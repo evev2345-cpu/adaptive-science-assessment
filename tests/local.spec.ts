@@ -287,3 +287,54 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
     server.closeAllConnections();
   }
 });
+
+test("QA · 04 직접 설명은 잘못된 모델 인용과 별도로 검증해 다음 개념으로 이동", async ({
+  page,
+}) => {
+  const model = "gemma4:e4b";
+  const server = createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/api/tags")
+      return res.end(JSON.stringify({ models: [{ name: model }] }));
+    res.end(
+      JSON.stringify({
+        message: {
+          content: JSON.stringify({
+            mark: "근거 부족",
+            quote: "이전 학생 답변",
+            note: "근거를 확인할 수 없음",
+          }),
+        },
+      }),
+    );
+  });
+  server.listen(11499, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    await page.goto("/");
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await page.getByLabel("학급", { exact: true }).selectOption("1");
+    await click("교사 대시보드");
+    await click("Ollama 모델 찾기");
+    await page.getByLabel("서술형 진단 모델").selectOption(model);
+    await click("수업 활동");
+    await page.getByLabel("학생", { exact: true }).selectOption("3");
+    await click("절반");
+    await click("저항이 커질수록 전류가 작아진다");
+    const explanation = "같은 전압에서 저항이 2배가 되면 전류는 절반이 된다.";
+    await page.getByLabel("추가 설명").fill(explanation);
+    await click("응답 제출");
+    await expect(page.getByText("추가 문제 · 실험 자료 해석")).toBeVisible();
+    await click("교사 대시보드");
+    await page.locator("#student-3 > summary").click();
+    const answer = page.locator("#student-3 .answer");
+    await expect(answer).toContainText("정답 · 근거 있음");
+    await answer.getByText("판정 근거 보기").click();
+    await expect(answer).toContainText("“" + explanation + "”");
+    await expect(answer).not.toContainText("이전 학생 답변");
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+});

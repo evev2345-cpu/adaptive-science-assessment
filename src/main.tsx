@@ -47,6 +47,21 @@ function App() {
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
+  // Scroll only when a new activity opens, never on a text edit.
+  useEffect(() => {
+    if (mode !== 2 && window.matchMedia("(max-width: 860px)").matches)
+      window.scrollTo(0, 0);
+  }, [
+    mode,
+    group,
+    index,
+    s.step,
+    s.log.length,
+    s.reviewed,
+    !!s.practice,
+    !!s.retest,
+    room.phase,
+  ]);
   function save() {
     // A teacher may leave a confirmation dialog open while students submit.
     const latest = read();

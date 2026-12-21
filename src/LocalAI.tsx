@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Room, Student } from "./classroom.ts";
 import { ids, concepts, predictions } from "./content.ts";
 import { rubricRevision, type Evidence, type Poe } from "./engine.ts";
@@ -27,9 +27,20 @@ export function analyze(
 export function useTask() {
   const [busy, B] = useState(false),
     [error, E] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const start = Date.now();
+    const timer = window.setInterval(
+      () => setSeconds(Math.floor((Date.now() - start) / 1000)),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [busy]);
   async function run(job: () => Promise<void>) {
     if (busy) return;
     E("");
+    setSeconds(0);
     B(true);
     try {
       await job();
@@ -39,7 +50,7 @@ export function useTask() {
       B(false);
     }
   }
-  return { run, busy, error };
+  return { run, busy, error, seconds };
 }
 const example: Poe = {
   choice: predictions[0],
@@ -53,7 +64,7 @@ const example: Poe = {
 };
 function Sample({ model }: { model: string }) {
   const [report, set] = useState<Evidence[]>();
-  const { busy, run, error } = useTask();
+  const { busy, run, error, seconds } = useTask();
   return (
     <details>
       <summary>예시 답안 테스트</summary>
@@ -73,7 +84,7 @@ function Sample({ model }: { model: string }) {
           })
         }
       >
-        {busy ? "분석 중…" : "예시 답안 분석"}
+        {busy ? `분석 중 · ${seconds}초` : "예시 답안 분석"}
       </button>
       <small>
         학급 결과에 저장되지 않습니다. 첫 실행 시 모델을 불러오는 데 시간이 걸릴
@@ -204,7 +215,7 @@ export function Review({
   room: Room;
   diagnose: Diagnose;
 }) {
-  const { run, busy, error } = useTask();
+  const { run, busy, error, seconds } = useTask();
   return (
     <>
       {room.model && room.phase !== 4 && (
@@ -213,7 +224,7 @@ export function Review({
           disabled={busy}
           onClick={() => run(() => diagnose(s))}
         >
-          {busy ? "로컬 분석 중…" : "Gemma로 다시 진단"}
+          {busy ? `로컬 분석 중 · ${seconds}초` : "Gemma로 다시 진단"}
         </button>
       )}
       {error && <p role="alert">{error} 기존 결과를 유지했습니다.</p>}

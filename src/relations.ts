@@ -38,7 +38,9 @@ function fixed(s: string, id: Relation) {
   ).test(s);
 }
 const ratio = /(\d+(?:\.\d+)?(?:\/\d+)?|두|세|네|다섯|여섯)배|절반|반으로/;
-function factor(value: string) {
+export function factor(value: string) {
+  const fraction = value.match(/(\d+)분의(\d+)/);
+  if (fraction) return Number(fraction[2]) / Number(fraction[1]);
   const m = value.match(ratio);
   if (!m) return;
   if (!m[1]) return 0.5;

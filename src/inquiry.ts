@@ -42,6 +42,17 @@ export function change(s: Student) {
   const right = s.choice === predictions[0];
   const initial = s.log.find((e) => e.id === "voltage");
   if (
+    !claim &&
+    right &&
+    initial?.mark === "근거 있음" &&
+    relation(
+      { ...s, explain: "" },
+      "voltage",
+      observations({ ...s, explain: "" }),
+    )?.mark === "근거 있음"
+  )
+    return "예측에서 저항이 일정할 때 전압과 전류가 정비례한다고 설명했어요. 관찰 뒤에는 측정한 전류가 예측과 어떻게 맞는지도 써 보세요.";
+  if (
     !claim?.response ||
     (initial?.mark !== claim.mark && claim.mark !== "정성적 근거")
   )
@@ -62,6 +73,8 @@ export function change(s: Student) {
 export function advice(room: Room, s: Student, id: Id) {
   const last =
     s.target === id && s.retest ? s.retest : s.log.findLast((e) => e.id === id);
+  if (last?.verification === "교사 확인")
+    return "고른 답과 이유는 맞아요. 직접 쓴 설명은 선생님과 함께 확인해 봐요.";
   if (last?.mark === "계산 실수")
     return "식에 넣은 값과 나눗셈 결과, 단위를 차례로 확인해 보세요.";
   if (learningState(room, s, id, true) === statuses[0])
@@ -72,6 +85,21 @@ export function advice(room: Room, s: Student, id: Id) {
       data: "두 기록을 비교할 때 무엇을 일정하게 유지했는지 친구에게 설명해 보세요.",
       apply: "전류와 저항을 알고 있을 때 전압을 구하는 방법도 생각해 보세요.",
     }[id];
+  if (id === "voltage" || id === "resistance") {
+    const axis = id === "voltage" ? "v" : "r";
+    const group = groups(s.rows, axis)[0];
+    if (group) {
+      const first = group.points[0],
+        end = group.points.at(-1)!;
+      const label = axis === "v" ? "전압" : "저항",
+        unit = axis === "v" ? "V" : "Ω";
+      const question =
+        last?.mark === "개념 오류 의심"
+          ? "이 변화와 내가 쓴 답이 서로 맞는지 확인해 보세요."
+          : "두 값의 변화가 어떤 관계인지 내 말로 설명해 보세요.";
+      return `${group.label} 조건에서 ${label}이 ${first[axis]} ${unit}에서 ${end[axis]} ${unit}으로 바뀌었어요. 기록한 전류는 ${Number(amps(first.v, first.r).toFixed(3))} A에서 ${Number(amps(end.v, end.r).toFixed(3))} A로 변했어요. ${question}`;
+    }
+  }
   if (last?.mark === "정성적 근거")
     return "무엇을 일정하게 두었는지, 전류가 몇 배로 달라지는지 함께 설명해 보세요.";
   if (last?.mark === "판독 불가")
@@ -105,4 +133,34 @@ export function excerpt(s: Student, id: Id) {
   return latest.response && source.includes(latest.response)
     ? latest.response
     : undefined;
+}
+
+export function calculationFeedback(s: Student) {
+  const calculation = s.log.find((e) => e.id === "apply")?.calculation;
+  if (!calculation) return [];
+  const lines = calculation.formula
+    ? ["전류를 구하는 공식 I = V/R을 썼어요."]
+    : [];
+  for (const c of calculation.checks) {
+    if (!s.explain.includes(c.expression)) continue;
+    const expression = c.expression.trim();
+    if (!c.correct)
+      lines.push(
+        c.expected === null
+          ? "0으로 나눌 수 없어요."
+          : `‘${expression}’에서 나눗셈 결과와 단위를 다시 확인해 보세요. 왼쪽 식을 계산하면 ${Number(c.expected.toFixed(6))} A예요.`,
+      );
+    if (c.context === "unmatched") {
+      const values = expression.match(/\d+(?:\.\d+)?/g);
+      const matches = s.rows.filter((p) => p.v === Number(values?.[0]));
+      const recorded = [
+        ...new Set((matches.length ? matches : s.rows).map(pointText)),
+      ];
+      if (recorded.length)
+        lines.push(
+          `측정 기록은 ${recorded.join(", ")}예요. 식에서 나눈 수 ${values?.[1]}은 어떤 조건의 저항을 뜻하나요?`,
+        );
+    }
+  }
+  return lines;
 }

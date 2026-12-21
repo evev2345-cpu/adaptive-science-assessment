@@ -85,10 +85,18 @@ export function next(s: Student, c: Config) {
   if (useProbe && !used.includes(probe.text)) return probe;
   return [bank[id][attempts], bank[id][0]].find((q) => !used.includes(q.text));
 }
-export function assign(room: Room) {
+export function assignmentGroup(room: Room, s: Student) {
+  if (s.step !== 3) return "수업 미제출";
+  return needs(s, room.config).length ? "보충 대상" : "도달 후 복습";
+}
+export function assign(room: Room, supportOnly = false) {
   if (room.phase !== 4 || room.assigned) return;
+  const recipients = room.students.filter(
+    (s) => !supportOnly || assignmentGroup(room, s) === "보충 대상",
+  );
+  if (!recipients.length) return;
   room.assigned = true;
-  for (const s of room.students) {
+  for (const s of recipients) {
     const target = needs(s, room.config)[0];
     s.target = target?.id ?? room.config.required.at(-1);
     s.targetReason =
