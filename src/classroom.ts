@@ -138,10 +138,42 @@ export function makeRoom(name: string, demo: boolean): Room {
   if (demo) students[10].choice = predictions[0];
   return {
     name,
-    phase: 3,
+    phase: demo ? 3 : 0,
     students,
     feedback: "",
     assigned: false,
     config: { required: ["voltage", "resistance", "data"], min: 1, max: 3 },
   };
+}
+
+// phase is the last stage opened by the teacher. step is the student's
+// first unsubmitted stage. Neither submission nor opening a stage skips work.
+export function stageProgress(room: Room) {
+  const count = room.students.filter(
+    (s) =>
+      s.step > room.phase ||
+      (room.phase === 3 && s.step === 3 && !next(s, room.config)),
+  ).length;
+  return { count, remaining: room.students.length - count };
+}
+export function openNext(room: Room) {
+  if (room.phase >= 0 && room.phase < 3) room.phase++;
+}
+export function ready(s: Student, room: Room) {
+  if (room.phase === 4 || s.step > room.phase) return false;
+  switch (s.step) {
+    case 0:
+      return !!s.choice && !!s.reason.trim();
+    case 1:
+      return [3, 6].every((v) => s.rows.some((p) => p.v === v && p.r === 6));
+    case 2:
+      return !!s.explain.trim();
+    default:
+      return false;
+  }
+}
+export function submitStage(s: Student, room: Room) {
+  if (!ready(s, room)) return;
+  if (s.step === 2) submit(s);
+  else s.step++;
 }

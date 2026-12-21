@@ -610,3 +610,43 @@ fieldset {
     gap: 8px;
   }
 }
+.single-stage {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.lesson .primary {
+  margin: 0;
+}
+.track {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 22px 0;
+}
+.track li {
+  border-radius: 9px;
+  padding: 13px 4px;
+  background: #f3f6fb;
+  color: #617089;
+  text-align: center;
+  font-weight: 600;
+}
+.track .past {
+  color: #13654e;
+  background: #e4f6f0;
+}
+.track [aria-current] {
+  background: var(--blue);
+  color: white;
+}
+@media (max-width: 540px) {
+  .track {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lesson button {
+    font-size: 14px;
+    padding: 10px;
+  }
+}

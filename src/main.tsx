@@ -16,14 +16,20 @@ import { makeRoom, type Room } from "./classroom.ts";
 import { Circuit } from "./Circuit.tsx";
 import { Teacher, nameOf } from "./Teacher.tsx";
 import { Worksheet, Homework } from "./Worksheet.tsx";
-const key = "science.demo.v1";
+const key = "science.demo.v2";
 function read(): Room[] {
-  return (
-    JSON.parse(localStorage.getItem(key) ?? "null") ?? [
-      makeRoom("2학년 1반", true),
-      makeRoom("2학년 2반", false),
-    ]
-  );
+  const saved = localStorage.getItem(key);
+  if (saved) return JSON.parse(saved);
+  const legacy: Room[] = JSON.parse(
+    localStorage.getItem("science.demo.v1") ?? "null",
+  ) ?? [makeRoom("2학년 1반", true)];
+  return [
+    makeRoom("2학년 2반", false),
+    ...legacy.map((r) => ({
+      ...r,
+      name: r.name === "2학년 2반" ? "2반 (이전 수업)" : r.name,
+    })),
+  ];
 }
 function App() {
   const [rooms, set] = useState(read),
@@ -38,10 +44,30 @@ function App() {
     return () => window.removeEventListener("storage", sync);
   }, []);
   function save() {
-    localStorage.setItem(key, JSON.stringify(rooms));
-    set([...rooms]);
+    // A teacher may leave a confirmation dialog open while students submit.
+    const latest = read();
+    const current = latest[group];
+    if (mode === 2) {
+      if (current.phase <= room.phase) {
+        const assigning = room.assigned && !current.assigned;
+        latest[group] = {
+          ...room,
+          assigned: room.assigned || current.assigned,
+          students: assigning ? room.students : current.students,
+        };
+      }
+    } else if (
+      mode === 1 ||
+      (current.phase < 4 && current.students[index].step <= s.step)
+    ) {
+      current.students[index] = s;
+    }
+    localStorage.setItem(key, JSON.stringify(latest));
+    set(latest);
   }
   const props = { room, s, save };
+  const observing = s.step === 1 && room.phase >= 1 && room.phase < 4;
+  const explaining = s.step === 2 && room.phase >= 2 && room.phase < 4;
   return (
     <>
       <header>
@@ -116,17 +142,12 @@ function App() {
           ) : mode === 1 ? (
             <Homework {...props} />
           ) : (
-            <div className="layout">
-              <Circuit
-                s={s}
-                save={save}
-                editable={
-                  room.phase >= 1 &&
-                  room.phase !== 4 &&
-                  s.step < 3 &&
-                  s.step <= room.phase
-                }
-              />
+            <div
+              className={observing || explaining ? "layout" : "single-stage"}
+            >
+              {(observing || explaining) && (
+                <Circuit s={s} save={save} editable={observing} />
+              )}
               <Worksheet {...props} />
             </div>
           )}

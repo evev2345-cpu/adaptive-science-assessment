@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { summary, phases, assign, type Room } from "./classroom.ts";
+import {
+  summary,
+  phases,
+  assign,
+  stageProgress,
+  openNext,
+  type Room,
+} from "./classroom.ts";
 import { statuses } from "./engine.ts";
 import { concepts, ids } from "./content.ts";
 import type { Props } from "./Worksheet.tsx";
@@ -13,56 +20,93 @@ export function Teacher({ room, save, rooms }: Props & { rooms: Room[] }) {
   const suggestion =
     common.map((x) => concepts[x.id].rule).join(" ") ||
     "두 측정값을 비교할 때 무엇을 일정하게 유지했는지 함께 이야기해 보세요.";
+  const { count, remaining } = stageProgress(room);
   const [draft, set] = useState<string>();
   return (
     <div className="stack">
-      <section className="row wrap">
-        <h2>
-          수업 진행 <em>테스트용 Mock AI</em>
-        </h2>
-        {closed ? (
-          <b>종료 · 결과 저장됨</b>
-        ) : (
+      <section className="lesson">
+        <div className="row wrap">
+          <h2>
+            수업 진행 <em>테스트용 Mock AI</em>
+          </h2>
+          {closed ? (
+            <b>종료 · 결과 저장됨</b>
+          ) : (
+            <>
+              <strong aria-live="polite">
+                {phases[phase]} {phase === 3 ? "완료" : "제출"} {count} /{" "}
+                {students.length}명
+              </strong>
+            </>
+          )}
+        </div>
+        {!closed && (
           <>
-            <label>
-              진행 허용 단계{" "}
-              <select
-                value={phase}
-                onChange={(e) => {
-                  room.phase = +e.target.value;
-                  save();
-                }}
-              >
-                {phases.slice(0, 4).map((t, i) => (
-                  <option key={t} value={i}>
-                    {t}까지
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="pale"
-              onClick={() => {
-                if (
-                  confirm(
-                    "수업을 종료하고 결과를 저장할까요? 이후에는 응답을 변경할 수 없습니다.",
-                  )
-                ) {
-                  room.phase = 4;
-                  save();
-                }
-              }}
-            >
-              수업 종료 및 저장
-            </button>
+            <ol className="track">
+              {phases.slice(0, 4).map((label, i) => (
+                <li
+                  key={label}
+                  aria-current={i === phase ? "step" : undefined}
+                  className={i < phase ? "past" : ""}
+                >
+                  {i + 1}. {label} {i === phase && "진행 중"}
+                </li>
+              ))}
+            </ol>
+            <div className="row wrap">
+              <small>
+                {remaining
+                  ? remaining +
+                    "명은 아직 진행 중입니다. 단계가 열려도 이전 활동부터 제출해야 합니다."
+                  : "모두 제출했습니다."}
+              </small>
+              <div className="row wrap">
+                {phase < 3 && (
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      if (
+                        remaining &&
+                        !confirm(
+                          remaining +
+                            "명이 아직 제출하지 않았습니다. " +
+                            phases[phase + 1] +
+                            " 단계를 열까요? 미제출 학생은 이전 활동부터 이어갑니다.",
+                        )
+                      )
+                        return;
+                      openNext(room);
+                      save();
+                    }}
+                  >
+                    {phases[phase + 1]} 단계 열기
+                  </button>
+                )}
+                <button
+                  className="pale"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "수업을 종료하고 결과를 저장할까요? 이후에는 응답을 변경할 수 없습니다.",
+                      )
+                    ) {
+                      room.phase = 4;
+                      save();
+                    }
+                  }}
+                >
+                  수업 종료 및 저장
+                </button>
+              </div>
+            </div>
           </>
         )}
       </section>
       <div className="metrics">
         {[
           ["참여 학생", a.participating + " / " + students.length],
-          ["제출 완료", a.submitted + "명"],
-          ["미제출", students.length - a.submitted + "명"],
+          ["설명 제출", a.submitted + "명"],
+          ["설명 미제출", students.length - a.submitted + "명"],
           [
             "추가 확인 · 판독 불가",
             a.submitted
@@ -273,9 +317,15 @@ export function Teacher({ room, save, rooms }: Props & { rooms: Room[] }) {
         {students.map((s, i) => (
           <details key={i}>
             <summary>
-              {nameOf(i)} · {s.step === 3 ? "제출" : "미제출"}{" "}
+              {nameOf(i)} ·{" "}
+              {s.step ? phases[s.step - 1] + " 제출" : "예측 미제출"}{" "}
               {s.target && " / 과제 " + concepts[s.target].label}
             </summary>
+            {s.step > 0 && (
+              <p>
+                예측 · {s.choice} — {s.reason}
+              </p>
+            )}
             <p>
               조작 기록 ·{" "}
               {s.actions.map((a) => a.v + " V " + a.r + " Ω").join(" → ")}

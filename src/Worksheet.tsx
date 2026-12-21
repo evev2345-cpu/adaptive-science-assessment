@@ -7,7 +7,14 @@ import {
   Lightbulb,
   ChevronRight,
 } from "lucide-react";
-import { phases, next, submit, type Room, type Student } from "./classroom.ts";
+import {
+  phases,
+  next,
+  submitStage,
+  ready,
+  type Room,
+  type Student,
+} from "./classroom.ts";
 import { concepts, predictions, promptP } from "./content.ts";
 import { bank, type Question } from "./bank.ts";
 import { status, type Evidence } from "./engine.ts";
@@ -124,11 +131,11 @@ export function Homework({ s, room, save }: Props) {
 }
 export function Worksheet({ s, room, save }: Props) {
   const k = s.step,
-    q = next(s, room.config),
+    q = room.phase === 3 ? next(s, room.config) : undefined,
     closed = room.phase === 4;
+  const waiting = !closed && k > room.phase;
   const advance = () => {
-    if (k === 2) submit(s);
-    else s.step++;
+    submitStage(s, room);
     save();
   };
   return (
@@ -138,22 +145,48 @@ export function Worksheet({ s, room, save }: Props) {
           <ClipboardList /> 탐구 활동지
         </h2>
         <small>
-          {closed ? "수업 종료" : k === 3 ? "후속 진단" : `STEP 0${k + 1} / 03`}
+          {closed
+            ? "수업 종료"
+            : waiting
+              ? "제출 완료"
+              : k === 3
+                ? "후속 진단"
+                : `STEP 0${k + 1} / 03`}
         </small>
       </div>
       <div className="steps">
         {phases.slice(0, 3).map((t, i) => (
-          <div key={i} className={k === i ? "now" : k > i ? "done" : ""}>
+          <div
+            key={i}
+            className={
+              k === i && !waiting && !closed ? "now" : k > i ? "done" : ""
+            }
+          >
             <b>{k > i ? <Check size={16} /> : "POE"[i]}</b>
             {t}
             {i < 2 && <ChevronRight size={16} />}
           </div>
         ))}
       </div>
-      {(closed || k === 3) && (
+      {(closed || (k === 3 && !waiting)) && (
         <small>테스트용 Mock AI · 실제 이해도 판정에 사용할 수 없습니다.</small>
       )}
-      {closed || (k === 3 && !q) ? (
+      {waiting ? (
+        <div role="status">
+          <h3>{phases[k - 1]} 제출을 마쳤어요.</h3>
+          <p>
+            선생님이 {phases[k]} 단계를 열 때까지 기다려 주세요. 이 화면에서
+            자동으로 이어집니다.
+          </p>
+          <p className="notice">
+            나의 예측 · {s.choice}
+            <br />
+            {s.reason}
+          </p>
+          {k >= 2 && <p>측정 기록 {s.rows.length}개를 제출했습니다.</p>}
+          {k === 3 && <p>나의 설명 · {s.explain}</p>}
+        </div>
+      ) : closed || (k === 3 && !q) ? (
         <>
           <h3>{closed ? "수업이 종료되었습니다." : "활동을 마쳤습니다."}</h3>
           {k === 3 ? (
@@ -169,8 +202,6 @@ export function Worksheet({ s, room, save }: Props) {
             <p>미제출 상태로 저장되었습니다.</p>
           )}
         </>
-      ) : k > room.phase ? (
-        <p>선생님이 다음 단계를 열 때까지 기다려 주세요.</p>
       ) : k === 3 && q ? (
         <>
           <em>추가 확인 · {concepts[q.id].label}</em>
@@ -261,18 +292,10 @@ export function Worksheet({ s, room, save }: Props) {
           )}
           <button
             className="wide primary"
-            disabled={
-              k === 0
-                ? !s.choice || !s.reason.trim()
-                : k === 1
-                  ? ![3, 6].every((v) =>
-                      s.rows.some((p) => p.v === v && p.r === 6),
-                    )
-                  : !s.explain.trim()
-            }
+            disabled={!ready(s, room)}
             onClick={advance}
           >
-            {["관찰 단계로 이동", "설명 단계로 이동", "활동지 제출"][k]}
+            {["예측 제출", "관찰 기록 제출", "설명 제출"][k]}
             <ArrowRight />
           </button>
         </>

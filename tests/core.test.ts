@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { amps, status, statuses } from "../src/engine.ts";
 import {
   assign,
+  openNext,
+  stageProgress,
+  submitStage,
   blank,
   makeRoom,
   next,
@@ -114,4 +117,41 @@ test("미완료 판독 불가, 종료 시 추가 확인 및 학생별 배부", (
   assign(r);
   assert.equal(s.target, "voltage");
   assert.equal(r.students[1].target, "resistance");
+});
+test("교사가 연 단계까지만 제출하며 늦은 학생도 예측을 건너뛰지 않는다", () => {
+  const r = makeRoom("시험", false),
+    [s, late] = r.students;
+  assert.equal(r.phase, 0);
+  submitStage(s, r);
+  assert.equal(s.step, 0);
+  s.reason = "예상";
+  s.choice = predictions[0];
+  submitStage(s, r);
+  assert.equal(stageProgress(r).count, 1);
+  s.rows = [
+    { v: 3, r: 6 },
+    { v: 6, r: 6 },
+  ];
+  submitStage(s, r);
+  assert.equal(s.step, 1);
+  openNext(r);
+  assert.equal(stageProgress(r).count, 0);
+  submitStage(s, r);
+  assert.equal(s.step, 2);
+  assert.equal(late.step, 0);
+  openNext(r);
+  s.explain = "설명";
+  submitStage(s, r);
+  assert.equal(stageProgress(r).count, 1);
+  assert.equal(r.phase, 2);
+  openNext(r);
+  openNext(r);
+  assert.equal(r.phase, 3);
+  r.phase = 4;
+  openNext(r);
+  late.choice = "선택";
+  late.reason = "이유";
+  submitStage(late, r);
+  assert.equal(late.step, 0);
+  assert.equal(r.phase, 4);
 });
