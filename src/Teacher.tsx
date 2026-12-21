@@ -5,9 +5,13 @@ import {
   MessageCircleQuestion,
 } from "lucide-react";
 import { LearningRecord } from "./LearningRecord.tsx";
-import { guiding, classConceptualSummary } from "./inquiry.ts";
+import {
+  guiding,
+  classConceptualSummary,
+  studentClassBucket,
+} from "./inquiry.ts";
 import { LocalSettings } from "./LocalAI.tsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   summary,
   learningState,
@@ -162,9 +166,29 @@ export function Teacher({
     .sort((a, b) => priorities.indexOf(a.state) - priorities.indexOf(b.state));
   const review = toReview.length;
   const changes = classConceptualSummary(room);
-  const [filter, setFilter] = useState<"all" | "help" | "check" | "missing">(
-    "all",
-  );
+  const [filter, setFilter] = useState<
+    "all" | "help" | "check" | "transfer" | "missing"
+  >("all");
+  const [selected, setSelected] = useState<number | null>(null);
+  const [detailHeight, setDetailHeight] = useState<number>(0);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = workspaceRef.current;
+    if (!root || selected === null) {
+      setDetailHeight(0);
+      return;
+    }
+    const rec = root.querySelector<HTMLElement>(`#student-${selected} > .record`);
+    if (!rec) {
+      setDetailHeight(0);
+      return;
+    }
+    const update = () => setDetailHeight(rec.offsetHeight);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(rec);
+    return () => ro.disconnect();
+  }, [selected, filter, room.name]);
   const needsTeacherCheck = students
     .map((st, i) => ({
       i,
@@ -176,36 +200,140 @@ export function Teacher({
     }))
     .filter((x) => x.hasCheck)
     .map((x) => x.i);
-  const bucketTone = (label: string) =>
+  const studentProfiles = students.map((st, i) => {
+    const submitted = st.step === 3;
+    const bucket = submitted ? studentClassBucket(room, st) : null;
+    const conceptState =
+      bucket === "추가 확인 필요" ? "판단 보류" : bucket;
+    const hasCheck = needsTeacherCheck.includes(i);
+    const needsHelp =
+      submitted &&
+      (bucket === "오개념 재발" ||
+        bucket === "오개념 지속" ||
+        bucket === "추가 확인 필요" ||
+        c.required.some((id) => learningState(room, st, id, true) !== statuses[0]));
+    const isTransfer = submitted && bucket === "독립 적용 확인";
+    const rank = hasCheck
+      ? 0
+      : bucket === "오개념 재발"
+        ? 1
+        : bucket === "오개념 지속"
+          ? 2
+          : needsHelp
+            ? 3
+            : 99;
+    return {
+      s: st,
+      i,
+      submitted,
+      bucket,
+      conceptState,
+      hasCheck,
+      needsHelp,
+      isTransfer,
+      rank,
+    };
+  });
+  const helpIndices = studentProfiles.filter((p) => p.needsHelp).map((p) => p.i);
+  const transferIndices = studentProfiles
+    .filter((p) => p.isTransfer)
+    .map((p) => p.i);
+  const priorityStudents = studentProfiles
+    .filter((p) => p.rank < 99)
+    .sort((x, y) => x.rank - y.rank || x.i - y.i);
+  const bucketTone = (label: string | null) =>
     label === "오개념 재발" || label === "오개념 지속"
       ? "tone-alert"
-      : label === "추가 확인 필요"
+      : label === "추가 확인 필요" || label === "판단 보류"
         ? "tone-warn"
         : "tone-ok";
+  const jumpFilter = (nextFilter: typeof filter) => {
+    setFilter(nextFilter);
+    document
+      .getElementById("student-workspace")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const openStudent = (i: number) => {
     setFilter("all");
+    setSelected(i);
     requestAnimationFrame(() => {
       const detail = document.getElementById("student-" + i);
-      if (detail instanceof HTMLDetailsElement) detail.open = true;
+      if (detail instanceof HTMLDetailsElement) {
+        detail.open = true;
+        detail.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     });
   };
-  const filteredStudents = students
-    .map((st, i) => ({ s: st, i }))
-    .filter(({ s: st, i }) => {
-      if (filter === "missing") return st.step < 3;
-      if (filter === "check") return needsTeacherCheck.includes(i);
-      if (filter === "help")
-        return (
-          st.step === 3 &&
-          c.required.some((id) => learningState(room, st, id, true) !== statuses[0])
-        );
-      return true;
-    });
+  const filteredStudents = studentProfiles.filter((p) => {
+    if (filter === "missing") return !p.submitted;
+    if (filter === "check") return p.hasCheck;
+    if (filter === "help") return p.needsHelp;
+    if (filter === "transfer") return p.isTransfer;
+    return true;
+  });
 
   return (
     <div className="stack">
       <section className="overview" aria-label="학급 요약">
-        <div className="metrics" aria-live="polite">
+        <div className="kpi-grid" role="group" aria-label="핵심 학급 요약 카드">
+          <button
+            type="button"
+            className={"kpi-card" + (filter === "all" ? " active" : "")}
+            onClick={() => jumpFilter("all")}
+          >
+            <span className="kpi-label">참여 현황</span>
+            <strong>
+              {a.submitted}명 <small>/ 전체 {students.length}명</small>
+            </strong>
+            <small>
+              참여 {a.participating}명 · 미제출 {students.length - a.submitted}명
+            </small>
+          </button>
+          <button
+            type="button"
+            className={
+              "kpi-card tone-alert" +
+              (helpIndices.length === 0 ? " is-empty" : "") +
+              (filter === "help" ? " active" : "")
+            }
+            onClick={() => jumpFilter("help")}
+          >
+            <span className="kpi-label">도움 필요</span>
+            <strong>{helpIndices.length}명</strong>
+            <small>
+              재발 {changes.buckets.find((b) => b.label === "오개념 재발")?.count ?? 0} · 지속{" "}
+              {changes.buckets.find((b) => b.label === "오개념 지속")?.count ?? 0} · 추가 확인{" "}
+              {changes.buckets.find((b) => b.label === "추가 확인 필요")?.count ?? 0}
+            </small>
+          </button>
+          <button
+            type="button"
+            className={
+              "kpi-card tone-warn" +
+              (needsTeacherCheck.length === 0 ? " is-empty" : "") +
+              (filter === "check" ? " active" : "")
+            }
+            onClick={() => jumpFilter("check")}
+          >
+            <span className="kpi-label">교사 확인</span>
+            <strong>{needsTeacherCheck.length}명</strong>
+            <small>AI 판단 검토가 필요한 응답</small>
+          </button>
+          <button
+            type="button"
+            className={
+              "kpi-card tone-ok" +
+              (transferIndices.length === 0 ? " is-empty" : "") +
+              (filter === "transfer" ? " active" : "")
+            }
+            onClick={() => jumpFilter("transfer")}
+          >
+            <span className="kpi-label">독립 적용 확인</span>
+            <strong>{transferIndices.length}명</strong>
+            <small>독립 재확인 근거가 확인된 학생</small>
+          </button>
+        </div>
+        <div className="metrics compact-metrics" aria-live="polite">
           <div>
             <h3>
               <ListChecks /> 필수 항목 전체 도달
@@ -274,11 +402,7 @@ export function Teacher({
                       key={i}
                       title="응답 및 진단 이력 보기"
                       href={"#" + target}
-                      onClick={() => {
-                        const detail = document.getElementById(target);
-                        if (detail instanceof HTMLDetailsElement)
-                          detail.open = true;
-                      }}
+                      onClick={() => openStudent(i)}
                     >
                       {nameOf(i)} · {state}
                     </a>
@@ -298,65 +422,134 @@ export function Teacher({
           )}
         </div>
       </section>
-      {changes.submitted > 0 && (
-        <section aria-label="학급 개념 변화 현황">
+      <section className="priority-students" aria-label="우선 확인 학생">
+        <div className="row wrap">
           <h2>
-            학급 개념 변화 현황 <em>제출자 {changes.submitted}명</em>
+            우선 확인 학생 <em>{priorityStudents.length}명</em>
           </h2>
-          <p>
-            설명 제출자 기준 · 학생 1명당 가장 우선 확인이 필요한 1개 범주에
-            중복 없이 집계합니다.
-          </p>
-          <div className="trajectories">
-            {changes.buckets.map((b) => (
-              <div
-                key={b.label}
-                className={
-                  bucketTone(b.label) + (b.count === 0 ? " is-empty" : "")
-                }
+          <small>
+            교사 확인 필요 → 오개념 재발 → 오개념 지속 → 추가 지도 필요 순
+          </small>
+        </div>
+        {priorityStudents.length === 0 ? (
+          <p className="quiet-empty">현재 우선 확인이 필요한 학생이 없습니다.</p>
+        ) : (
+          <ul className="priority-list">
+            {priorityStudents.map((p) => (
+              <li key={p.i} className="priority-row">
+                <div className="priority-meta">
+                  <strong>{nameOf(p.i)}</strong>
+                  {p.conceptState && (
+                    <span className={"badge " + bucketTone(p.conceptState)}>
+                      {p.conceptState}
+                    </span>
+                  )}
+                  {p.hasCheck && (
+                    <span className="badge tone-check">교사 확인 필요</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="pale compact-btn"
+                  onClick={() => openStudent(p.i)}
+                >
+                  상세 보기
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section id="student-workspace" className="workspace">
+        <div className="row wrap">
+          <h2>
+            학생 상세 및 응답 이력 <em>{filteredStudents.length}명</em>
+          </h2>
+          <div className="filter-bar" role="group" aria-label="학생 목록 필터">
+            {(
+              [
+                ["all", `전체 ${students.length}`],
+                ["help", `도움 필요 ${helpIndices.length}`],
+                ["check", `교사 확인 ${needsTeacherCheck.length}`],
+                ["transfer", `독립 적용 ${transferIndices.length}`],
+                ["missing", `미제출 ${students.length - a.submitted}`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={filter === key ? "selected" : ""}
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
               >
-                <h3>{b.label}</h3>
-                <strong>{b.count}명</strong> / {changes.submitted}명
-                {b.members.length > 0 && (
-                  <div className="links">
-                    {b.members.map((i) => {
-                      const target = "student-" + i;
-                      return (
-                        <a
-                          key={i}
-                          href={"#" + target}
-                          onClick={() => openStudent(i)}
-                        >
-                          {nameOf(i)}
-                        </a>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                {label}
+              </button>
             ))}
           </div>
-          {needsTeacherCheck.length > 0 && (
-            <div className="priority teacher-check-callout">
-              <b>AI 판단 교사 검토 필요 · {needsTeacherCheck.length}명</b>
-              <small>
-                선택한 답과 직접 설명이 다르거나 근거 확인이 필요한 응답입니다.
-              </small>
-              <div className="links">
-                {needsTeacherCheck.map((i) => (
-                  <a
-                    key={i}
-                    href={"#student-" + i}
-                    onClick={() => openStudent(i)}
+        </div>
+        {filteredStudents.length === 0 ? (
+          <p className="center">선택한 조건에 해당하는 학생이 없습니다.</p>
+        ) : (
+          <div
+            ref={workspaceRef}
+            className="master-detail"
+            style={
+              detailHeight > 0
+                ? ({ "--detail-h": `${detailHeight + 8}px` } as CSSProperties)
+                : undefined
+            }
+          >
+            {filteredStudents.map((p) => {
+              const isOpen = selected === p.i;
+              return (
+                <details
+                  id={"student-" + p.i}
+                  key={p.i}
+                  open={isOpen}
+                  className={isOpen ? "selected-student" : undefined}
+                >
+                  <summary
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setSelected(isOpen ? null : p.i);
+                    }}
                   >
-                    {nameOf(i)} · 교사 확인
-                  </a>
-                ))}
+                    <span className="student-summary-line">
+                      <strong>{nameOf(p.i)}</strong> ·{" "}
+                      {p.s.step
+                        ? phases[p.s.step - 1] + " 제출"
+                        : "예측 미제출"}
+                      {p.s.target &&
+                        " / 과제 " +
+                          concepts[p.s.target].label +
+                          (p.s.retest ? " · 재확인 제출" : " · 재확인 미제출")}
+                    </span>
+                    <span className="summary-badges">
+                      {p.conceptState && (
+                        <span
+                          className={"badge " + bucketTone(p.conceptState)}
+                        >
+                          {p.conceptState}
+                        </span>
+                      )}
+                      {p.hasCheck && (
+                        <span className="badge tone-check">교사 확인</span>
+                      )}
+                    </span>
+                  </summary>
+                  <LearningRecord room={room} s={p.s} diagnose={diagnose} />
+                </details>
+              );
+            })}
+            {selected === null && (
+              <div className="detail-placeholder">
+                왼쪽 목록에서 학생을 선택하면 원문 응답과 개념 변화 이력이 여기에
+                표시됩니다.
               </div>
-            </div>
-          )}
-        </section>
-      )}
+            )}
+          </div>
+        )}
+      </section>
       <section className="lesson">
         <div className="row wrap">
           <h2 className="wrap">
@@ -619,52 +812,56 @@ export function Teacher({
         <ClassReview key={room.model} room={room} diagnose={diagnose} />
       )}
       <section>
-        <h2>학급별 결과 비교</h2>
-        <p>
-          각 학급의 필수 항목과 최소 근거 수에 따른 결과입니다. 미제출자는 도달
-          집계에서 제외합니다.
-        </p>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                {[
-                  "학급",
-                  "필수 항목",
-                  "최소 근거",
-                  "제출 / 전체",
-                  "수업 도달",
-                  "과제 반영 후",
-                ].map((t) => (
-                  <th key={t}>{t}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rooms.map((r) => {
-                const before = summary(r);
-                return (
-                  <tr key={r.name}>
-                    <td>{r.name}</td>
-                    <td>
-                      {r.config.required
-                        .map((id) => concepts[id].label)
-                        .join(", ")}
-                    </td>
-                    <td>{r.config.min}</td>
-                    <td>
-                      {before.submitted} / {r.students.length}
-                    </td>
-                    <td>{before.achieved}명</td>
-                    <td>
-                      {r.assigned ? summary(r, true).achieved + "명" : "미배부"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <details>
+          <summary>학급별 결과 비교</summary>
+          <p>
+            각 학급의 필수 항목과 최소 근거 수에 따른 결과입니다. 미제출자는 도달
+            집계에서 제외합니다.
+          </p>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "학급",
+                    "필수 항목",
+                    "최소 근거",
+                    "제출 / 전체",
+                    "수업 도달",
+                    "과제 반영 후",
+                  ].map((t) => (
+                    <th key={t}>{t}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rooms.map((r) => {
+                  const before = summary(r);
+                  return (
+                    <tr key={r.name}>
+                      <td>{r.name}</td>
+                      <td>
+                        {r.config.required
+                          .map((id) => concepts[id].label)
+                          .join(", ")}
+                      </td>
+                      <td>{r.config.min}</td>
+                      <td>
+                        {before.submitted} / {r.students.length}
+                      </td>
+                      <td>{before.achieved}명</td>
+                      <td>
+                        {r.assigned
+                          ? summary(r, true).achieved + "명"
+                          : "미배부"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </details>
       </section>
       <section>
         <details>
@@ -717,46 +914,45 @@ export function Teacher({
           </fieldset>
         </details>
       </section>
-      <section>
-        <div className="row wrap">
-          <h2>응답 및 진단 이력</h2>
-          <div className="filter-bar" role="group" aria-label="학생 목록 필터">
-            {(
-              [
-                ["all", `전체 ${students.length}`],
-                ["help", "도움 필요"],
-                ["check", `교사 확인 ${needsTeacherCheck.length}`],
-                ["missing", `미제출 ${students.length - a.submitted}`],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                className={filter === key ? "selected" : ""}
-                aria-pressed={filter === key}
-                onClick={() => setFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {filteredStudents.length === 0 && (
-          <p className="center">선택한 조건에 해당하는 학생이 없습니다.</p>
-        )}
-        {filteredStudents.map(({ s, i }) => (
-          <details id={"student-" + i} key={i}>
+      {changes.submitted > 0 && (
+        <section aria-label="학급 개념 변화 분포">
+          <details>
             <summary>
-              {nameOf(i)} ·{" "}
-              {s.step ? phases[s.step - 1] + " 제출" : "예측 미제출"}{" "}
-              {s.target &&
-                " / 과제 " +
-                  concepts[s.target].label +
-                  (s.retest ? " · 재확인 제출" : " · 재확인 미제출")}
+              학급 개념 변화 분포 (6상태 전체 · 제출자 {changes.submitted}명)
             </summary>
-            <LearningRecord room={room} s={s} diagnose={diagnose} />
+            <p>
+              설명 제출자 기준 · 학생 1명당 가장 우선 확인이 필요한 1개 범주에
+              중복 없이 집계합니다.
+            </p>
+            <div className="trajectories">
+              {changes.buckets.map((b) => (
+                <div
+                  key={b.label}
+                  className={
+                    bucketTone(b.label) + (b.count === 0 ? " is-empty" : "")
+                  }
+                >
+                  <h3>{b.label}</h3>
+                  <strong>{b.count}명</strong> / {changes.submitted}명
+                  {b.members.length > 0 && (
+                    <div className="links">
+                      {b.members.map((i) => (
+                        <a
+                          key={i}
+                          href={"#student-" + i}
+                          onClick={() => openStudent(i)}
+                        >
+                          {nameOf(i)}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           </details>
-        ))}
-      </section>
+        </section>
+      )}
     </div>
   );
 }
