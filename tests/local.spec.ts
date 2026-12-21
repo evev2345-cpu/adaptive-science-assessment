@@ -181,7 +181,7 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
         ),
       );
     messages.push(sent);
-    if (messages.length === 3) {
+    if (messages.length === 1) {
       res.writeHead(503);
       return res.end();
     }
@@ -269,19 +269,14 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
     await expect(
       p.getByText("답에서 이해한 점이 잘 드러났어요", { exact: true }),
     ).toHaveCount(3);
-    expect(messages.map((m) => m.stage)).toEqual([
-      "후속",
-      "연습",
-      "재확인",
-      "재확인",
-    ]);
+    expect(messages.map((m) => m.stage)).toEqual(["재확인", "재확인"]);
     expect(messages.every((m) => m.concept === "resistance")).toBeTruthy();
-    expect(messages[3].history.map((h) => h.stage)).toEqual([
+    expect(messages[1].history.map((h) => h.stage)).toEqual([
       "수업",
       "후속",
       "연습",
     ]);
-    expect(messages[3].current.explanation).toBe(explanation);
+    expect(messages[1].current.explanation).toBe(explanation);
   } finally {
     server.close();
     server.closeAllConnections();

@@ -180,6 +180,14 @@ export function ollama(model: string): AIProvider {
       reason,
       context = { stage: "후속", history: [], explanation: "" },
     ) {
+      const rule = mock.check(q, answer, reason);
+      if (rule.mark !== "근거 있음" || !context.explanation.trim()) {
+        return evaluateAttempt(
+          model,
+          { question: q, answer, reason, context },
+          { mark: rule.mark, quote: "", note: "" },
+        );
+      }
       if (!(await models()).includes(model))
         throw new LocalError("설치된 로컬 Gemma 4 모델을 다시 선택하세요.");
       const result = await request("chat", {

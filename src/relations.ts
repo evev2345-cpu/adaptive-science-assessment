@@ -56,9 +56,22 @@ export function factor(value: string) {
   const [a, b = "1"] = m[1].split("/");
   return words[a] ?? Number(a) / Number(b);
 }
+// Normalize common Korean irregular verb/adjective stems for direction checks
+// without altering the student's displayed quote.
+function normalizeKorean(value: string) {
+  return value
+    .replace(/흘러|흐른|흘렀|흐르/g, "흐르")
+    .replace(/줄어들|줄어든|줄어들어|줄어/g, "줄어")
+    .replace(/커졌|커져|커지/g, "커")
+    .replace(/작아졌|작아져|작아지/g, "작아")
+    .replace(/높히|높여|높였|높이/g, "높")
+    .replace(/낮춰|낮췄|낮추/g, "낮")
+    .replace(/늘어나|늘었|늘어/g, "늘");
+}
 function direction(value: string) {
-  const neg = /감소|낮|줄|작|떨어|내리|적어|약해/.test(value);
-  const pos = /증가|높|커|크|늘|키울|키우|올려|올리|올렸|많아|많이흐|강해|올라/.test(value);
+  const s = normalizeKorean(value);
+  const neg = /감소|낮|줄|작|떨어|내리|적어|약해|덜흐르|적게흐르/.test(s);
+  const pos = /증가|높|커|크|늘|키울|키우|올려|올리|올렸|많아|많이흐르|잘흐르|잘통|강해|올라|세져|세지|쎄져/.test(s);
   if (neg && pos) return 0;
   if (neg) return -1;
   if (pos) return 1;
