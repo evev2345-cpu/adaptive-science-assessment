@@ -116,10 +116,16 @@ export function LearningRecord({
                 <div key={tr.id}>
                   <b>
                     {concepts[tr.id].label} · {tr.outcome}
+                    {tr.subReason ? ` (${tr.subReason})` : ""}
                   </b>
                   {tr.before && <p>이전 생각 · {tr.before}</p>}
                   {tr.after && <p>수업 근거 · {tr.after}</p>}
-                  {tr.transfer && <p>독립·추가 적용 · {tr.transfer}</p>}
+                  {tr.additionalEvidence && tr.additionalEvidence.length > 0 && (
+                    <p>
+                      수업 내 추가 적용 · {tr.additionalEvidence.join(" / ")}
+                    </p>
+                  )}
+                  {tr.transfer && <p>독립 재확인 적용 · {tr.transfer}</p>}
                   <small>{tr.summary}</small>
                 </div>
               ))}

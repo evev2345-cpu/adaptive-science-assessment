@@ -460,7 +460,7 @@ test("7상태 정식 분리 · 후속 확인 도달, 최소 확인 기준(min>=2
   ];
   assert.equal(conceptTrajectory(rA, sA, "resistance").outcome, "개념 수정");
 
-  // B. 후속 근거 확보 -> 이후 오개념 발생 = 오개념 재발
+  // B. 근거 부족 -> 후속 근거 확보 -> 최초 오개념 발생 = 오개념 확인 필요(최초 의심) (이전 오개념 없으므로 재발 아님)
   const rB = makeRoom("B", false);
   rB.config = { required: ["resistance"], min: 1, max: 4 };
   const sB = rB.students[0];
@@ -470,7 +470,10 @@ test("7상태 정식 분리 · 후속 확인 도달, 최소 확인 기준(min>=2
     mk("resistance", "근거 있음", "저항이 2배면 전류는 절반이다"),
     mk("resistance", "개념 오류 의심", "저항이 3배면 전류도 3배다"),
   ];
-  assert.equal(conceptTrajectory(rB, sB, "resistance").outcome, "오개념 재발");
+  const trajB = conceptTrajectory(rB, sB, "resistance");
+  assert.equal(trajB.outcome, "오개념 확인 필요");
+  assert.equal(trajB.subReason, "최초 의심");
+  assert.ok(!trajB.summary.includes("다시"));
 
   // C. 최소 확인 기준 min = 2 검증
   const rMin2 = makeRoom("Min2", false);
@@ -637,4 +640,112 @@ test("교사 개요 집계 P0 회귀 · 후속 소진 누락 방지, 진행도 �
   const ov3b = buildTeacherOverview(r3);
   assert.ok(!ov3b.studentProfiles[0].briefing.includes("잘 모르겠어요"));
   assert.ok(!ov3b.studentProfiles[0].briefing.includes("(“"));
+});
+
+test("추가 문제 1·2 및 P1-1·P1-2 · 종료 후 근거 보존, 다개념 분리 브리핑, 시간순 재발, 독립 재확인 분리", () => {
+  const mk = (
+    id: "voltage" | "resistance",
+    mark: "근거 있음" | "개념 오류 의심" | "근거 부족",
+    quote: string,
+    stage?: "설명",
+  ) => ({
+    id,
+    prompt: "문항",
+    ...(stage ? { stage } : {}),
+    response: quote,
+    quote,
+    correct: mark === "근거 있음" ? true : mark === "개념 오류 의심" ? false : null,
+    mark,
+  });
+
+  // 추가 문제 1: 수업 종료(phase=4) 후에도 오개념 개념명과 실제 인용 유지
+  const rClosed = makeRoom("종료보존", false);
+  rClosed.phase = 4;
+  rClosed.config = { required: ["resistance"], min: 1, max: 3 };
+  const sClosed = blank();
+  sClosed.step = 3;
+  sClosed.explain = "저항이 커지면 전류도 커진다";
+  sClosed.log = [
+    { id: "current", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "voltage", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    mk("resistance", "개념 오류 의심", "저항이 커지면 전류도 커진다", "설명"),
+    { id: "data", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "apply", prompt: "", response: "", correct: null, mark: "근거 부족" },
+  ];
+  rClosed.students = [sClosed];
+  const ovClosed = buildTeacherOverview(rClosed);
+  assert.deepEqual(ovClosed.studentProfiles[0].suspectIds, ["resistance"]);
+  assert.ok(ovClosed.studentProfiles[0].briefing.includes("저항과 전류"));
+  assert.ok(ovClosed.studentProfiles[0].briefing.includes("저항이 커지면 전류도 커진다"));
+
+  // 추가 문제 2: voltage(오개념 확인 필요) + resistance(오개념 재발) -> 개념별 분리 서술
+  const rMulti = makeRoom("다개념", false);
+  rMulti.phase = 3;
+  rMulti.config = { required: ["voltage", "resistance"], min: 1, max: 4 };
+  const sMulti = blank();
+  sMulti.step = 3;
+  sMulti.choice = predictions[0];
+  sMulti.explain = "전압을 올리면 전류가 줄어든다";
+  sMulti.log = [
+    { id: "current", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    mk("voltage", "개념 오류 의심", "전압을 올리면 전류가 줄어든다", "설명"),
+    mk("resistance", "개념 오류 의심", "저항 커지면 전류 커짐", "설명"),
+    { id: "data", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    { id: "apply", prompt: "", response: "", correct: null, mark: "근거 부족" },
+    mk("resistance", "근거 있음", "저항 2배면 전류 절반"),
+    mk("resistance", "개념 오류 의심", "저항 3배면 전류 3배"),
+  ];
+  rMulti.students = [sMulti];
+  const ovMulti = buildTeacherOverview(rMulti);
+  const pMulti = ovMulti.studentProfiles[0];
+  assert.equal(pMulti.bucket, "오개념 재발");
+  assert.ok(pMulti.briefing.includes("저항과 전류 오개념 재발 (“저항 3배면 전류 3배”)"));
+  assert.ok(pMulti.briefing.includes("전압과 전류 오개념 확인 필요(최초 의심) (“전압을 올리면 전류가 줄어든다”)"));
+  assert.ok(!pMulti.briefing.includes("전압과 전류 오개념 재발"));
+
+  // P1-1: 정상 이해 -> 오개념 -> 교정 -> 오개념 재발 (시간순 추적)
+  const rSeq = makeRoom("순서재발", false);
+  rSeq.config = { required: ["resistance"], min: 1, max: 5 };
+  const sSeq = rSeq.students[0];
+  sSeq.step = 3;
+  sSeq.log = [
+    mk("resistance", "근거 있음", "저항 2배면 전류 절반", "설명"),
+    mk("resistance", "개념 오류 의심", "저항 커지면 전류 커짐"),
+    mk("resistance", "근거 있음", "다시 보니 저항 2배면 절반"),
+    mk("resistance", "개념 오류 의심", "저항 4배면 전류 4배"),
+  ];
+  const tSeq = conceptTrajectory(rSeq, sSeq, "resistance");
+  assert.equal(tSeq.outcome, "오개념 재발");
+  assert.equal(tSeq.corrected, false);
+
+  // P1-1 하위 사유: 반복 관찰 vs 교정 근거 미확인
+  const sRep = rSeq.students[1];
+  sRep.step = 3;
+  sRep.log = [
+    mk("resistance", "개념 오류 의심", "저항 커지면 전류 커짐", "설명"),
+    mk("resistance", "개념 오류 의심", "저항 2배면 전류 2배"),
+  ];
+  assert.equal(conceptTrajectory(rSeq, sRep, "resistance").subReason, "반복 관찰");
+
+  const sUnconf = rSeq.students[2];
+  sUnconf.step = 3;
+  sUnconf.log = [
+    mk("resistance", "개념 오류 의심", "저항 커지면 전류 커짐", "설명"),
+    mk("resistance", "근거 부족", "잘 모르겠어요"),
+  ];
+  assert.equal(conceptTrajectory(rSeq, sUnconf, "resistance").subReason, "교정 근거 미확인");
+
+  // P1-2: 초기 오개념 -> 후속1 정답 -> 후속2 정답 (독립 재확인 미실시) => 개념 수정 + additionalEvidence 보존
+  const sExtra = rSeq.students[3];
+  sExtra.step = 3;
+  sExtra.log = [
+    mk("resistance", "개념 오류 의심", "저항 커지면 전류 커짐", "설명"),
+    mk("resistance", "근거 있음", "저항 2배면 전류 절반"),
+    mk("resistance", "근거 있음", "저항 3배면 전류 1/3배"),
+  ];
+  const tExtra = conceptTrajectory(rSeq, sExtra, "resistance");
+  assert.equal(tExtra.outcome, "개념 수정");
+  assert.equal(tExtra.transfer, undefined);
+  assert.deepEqual(tExtra.additionalEvidence, ["저항 3배면 전류 1/3배"]);
+  assert.equal(tExtra.corrected, true);
 });

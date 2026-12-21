@@ -206,7 +206,7 @@ export function Teacher({
   const secondaryIsPending =
     closed || (postPendingStudents.length > 0 && inProgressStudents.length === 0);
   const bucketTone = (label: string | null) =>
-    label === "오개념 재발" || label === "오개념 지속"
+    label === "오개념 재발" || label === "오개념 확인 필요"
       ? "tone-alert"
       : label === "후속 진행 중"
         ? "tone-progress"
@@ -442,7 +442,7 @@ export function Teacher({
             <span className="kpi-label">오개념 지도</span>
             <strong>{misconceptionStudents.length}명</strong>
             <small>
-              재발 {relapseCnt} · 지속 {persistCnt}
+              재발 {relapseCnt} · 확인 필요 {persistCnt}
             </small>
           </button>
           <button
@@ -504,7 +504,7 @@ export function Teacher({
               <h2>
                 우선 확인 학생 <em>{urgentStudents.length}명</em>
               </h2>
-              <small>교사 확인 필요 → 오개념 재발 → 오개념 지속 순</small>
+              <small>교사 확인 필요 → 오개념 재발 → 오개념 확인 필요 순</small>
             </div>
             {urgentStudents.length === 0 ? (
               <p className="quiet-empty">
@@ -693,7 +693,7 @@ export function Teacher({
                                 (p.hasCheck
                                   ? " accent-check"
                                   : p.bucket === "오개념 재발" ||
-                                      p.bucket === "오개념 지속"
+                                      p.bucket === "오개념 확인 필요"
                                     ? " accent-alert"
                                     : p.hasCalcError
                                       ? " accent-warn"
@@ -749,7 +749,7 @@ export function Teacher({
                               (active.hasCheck
                                 ? " accent-check"
                                 : active.bucket === "오개념 재발" ||
-                                    active.bucket === "오개념 지속"
+                                    active.bucket === "오개념 확인 필요"
                                   ? " accent-alert"
                                   : active.hasCalcError
                                     ? " accent-warn"

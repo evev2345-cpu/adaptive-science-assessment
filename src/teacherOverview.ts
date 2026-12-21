@@ -11,8 +11,10 @@ import {
 import {
   calculationFeedback,
   classConceptualSummary,
+  conceptualChanges,
   studentClassBucket,
   type ClassBucket,
+  type ConceptTrajectory,
 } from "./inquiry.ts";
 
 export type ProgressSegment =
@@ -34,6 +36,7 @@ export type StudentProfile = {
   confirmedIds: Id[];
   suspectIds: Id[];
   missingIds: Id[];
+  tracks: ConceptTrajectory[];
   inFollowup: boolean;
   isMisconception: boolean;
   isUrgent: boolean;
@@ -54,15 +57,14 @@ function clip(text: string, max = 34) {
   return t.length > max ? t.slice(0, max) + "…" : t;
 }
 
-function findMisconceptionQuote(
+function findMisconceptionQuoteForConcept(
   st: Student,
-  suspectIds: Id[],
+  id: Id,
 ): string | undefined {
-  if (!suspectIds.length) return undefined;
   const all: Evidence[] = [...st.log, ...(st.retest ? [st.retest] : [])];
   const err = [...all]
     .reverse()
-    .find((e) => suspectIds.includes(e.id) && e.mark === "개념 오류 의심");
+    .find((e) => e.id === id && e.mark === "개념 오류 의심");
   if (!err) return undefined;
   if (err.quote?.trim()) return clip(err.quote);
   if (err.stage === "예측") return st.reason.trim() ? clip(st.reason) : undefined;
@@ -111,6 +113,7 @@ export function buildTeacherOverview(room: Room) {
 
   const studentProfiles: StudentProfile[] = students.map((st, i) => {
     const submitted = st.step === 3;
+    const tracks = submitted ? conceptualChanges(room, st) : [];
     const bucket = submitted ? studentClassBucket(room, st) : null;
     const conceptState = bucket === "추가 확인 필요" ? "판단 보류" : bucket;
     const hasCheck = needsTeacherCheck.includes(i);
@@ -119,20 +122,18 @@ export function buildTeacherOverview(room: Room) {
           (id) => learningState(room, st, id, true) === statuses[0],
         )
       : [];
-    const suspectIds = submitted
-      ? c.required.filter((id) => {
-          const ls = learningState(room, st, id, true);
-          return ls === statuses[2] || ls === statuses[3];
-        })
-      : [];
+    // Derive misconception concept IDs from trajectory history (survives lesson close masking).
+    const misconceptionTracks = tracks.filter(
+      (t) => t.outcome === "오개념 재발" || t.outcome === "오개념 확인 필요",
+    );
+    const suspectIds = misconceptionTracks.map((t) => t.id);
     const missingIds = submitted
       ? c.required.filter(
           (id) => learningState(room, st, id, true) !== statuses[0],
         )
       : c.required;
     const inFollowup = submitted && !closed && !!next(st, c);
-    const isMisconception =
-      bucket === "오개념 재발" || bucket === "오개념 지속";
+    const isMisconception = misconceptionTracks.length > 0;
     const isUrgent = submitted && (hasCheck || isMisconception);
     const isInProgressOnly =
       submitted && !isUrgent && inFollowup && missingIds.length > 0;
@@ -157,7 +158,7 @@ export function buildTeacherOverview(room: Room) {
       ? 0
       : bucket === "오개념 재발"
         ? 1
-        : bucket === "오개념 지속"
+        : bucket === "오개념 확인 필요"
           ? 2
           : isPostPending
             ? 3
@@ -184,8 +185,21 @@ export function buildTeacherOverview(room: Room) {
         ? `필수 ${c.required.length}/${c.required.length} 완료`
         : `필수 ${confirmedIds.length}/${c.required.length}`;
 
-    const misconceptionQuote = isMisconception
-      ? findMisconceptionQuote(st, suspectIds)
+    // Build per-concept natural-language misconception clauses (never conflate across concepts).
+    const conceptMisconceptionClauses = misconceptionTracks
+      .slice()
+      .sort((a, b) => (a.outcome === "오개념 재발" ? -1 : 1) - (b.outcome === "오개념 재발" ? -1 : 1))
+      .map((t) => {
+        const q = findMisconceptionQuoteForConcept(st, t.id);
+        const label = concepts[t.id].label;
+        const statusText =
+          t.outcome === "오개념 재발"
+            ? `${label} 오개념 재발`
+            : `${label} 오개념 확인 필요${t.subReason ? `(${t.subReason})` : ""}`;
+        return `${statusText}${q ? ` (“${q}”)` : ""}`;
+      });
+    const misconceptionQuote = misconceptionTracks.length
+      ? findMisconceptionQuoteForConcept(st, misconceptionTracks[0].id)
       : undefined;
     const calcSnippet = hasCalcError ? findCalcSnippet(st) : undefined;
     const calcNote = hasCalcError
@@ -194,12 +208,12 @@ export function buildTeacherOverview(room: Room) {
 
     const briefing = !submitted
       ? "아직 설명을 제출하지 않았습니다."
-      : hasCheck
-        ? "AI 판단에 대한 교사 검토가 필요한 응답이 있어 원문 확인이 필요합니다."
-        : bucket === "오개념 재발"
-          ? `${suspectIds.map((id) => concepts[id].label).join("·")} 개념에서 교정 이후 오개념이 다시 나타났습니다${misconceptionQuote ? ` (“${misconceptionQuote}”)` : ""}.`
-          : bucket === "오개념 지속"
-            ? `${suspectIds.map((id) => concepts[id].label).join("·")} 오개념이 남아 있습니다${misconceptionQuote ? ` (“${misconceptionQuote}”)` : ""}.`
+      : hasCheck && conceptMisconceptionClauses.length > 0
+        ? `교사 검토 필요 · ${conceptMisconceptionClauses.join(" · ")}`
+        : hasCheck
+          ? "AI 판단에 대한 교사 검토가 필요한 응답이 있어 원문 확인이 필요합니다."
+          : conceptMisconceptionClauses.length > 0
+            ? conceptMisconceptionClauses.join(" · ")
             : isInProgressOnly
               ? [
                   confirmedIds.length > 0
@@ -219,7 +233,7 @@ export function buildTeacherOverview(room: Room) {
                     .filter(Boolean)
                     .join(" · ")
                 : bucket === "독립 적용 확인"
-                  ? "독립 재확인에서 새로운 상황에 개념을 적용한 근거가 확인되었습니다."
+                  ? "힌트 없는 독립 재확인에서 새로운 상황에 개념을 적용한 근거가 확인되었습니다."
                   : bucket === "개념 수정"
                     ? "관찰·후속 활동 후 기존 오개념을 스스로 수정한 근거가 확인되었습니다."
                     : bucket === "후속 확인 도달"
@@ -238,6 +252,7 @@ export function buildTeacherOverview(room: Room) {
       confirmedIds,
       suspectIds,
       missingIds,
+      tracks,
       inFollowup,
       isMisconception,
       isUrgent,
@@ -284,7 +299,7 @@ export function buildTeacherOverview(room: Room) {
     (p) => p.bucket === "오개념 재발",
   ).length;
   const persistCnt = misconceptionStudents.filter(
-    (p) => p.bucket === "오개념 지속",
+    (p) => p.bucket === "오개념 확인 필요",
   ).length;
 
   const classBriefingText = (() => {
@@ -295,7 +310,7 @@ export function buildTeacherOverview(room: Room) {
     if (needsTeacherCheck.length > 0)
       parts.push(`교사 확인 ${needsTeacherCheck.length}명`);
     if (relapseCnt > 0) parts.push(`오개념 재발 ${relapseCnt}명`);
-    if (persistCnt > 0) parts.push(`오개념 지속 ${persistCnt}명`);
+    if (persistCnt > 0) parts.push(`오개념 확인 필요 ${persistCnt}명`);
 
     const tailParts: string[] = [];
     if (postPendingStudents.length > 0) {
