@@ -72,6 +72,13 @@ function App() {
     if (!model || room.phase === 4 || position < 0 || student.step < 2)
       throw Error("진단 설정을 확인하세요.");
     const snapshot = JSON.stringify(student);
+    const before = read()[group];
+    if (
+      before.phase === 4 ||
+      before.model !== model ||
+      JSON.stringify(before.students[position]) !== snapshot
+    )
+      throw Error("수업 또는 답안이 변경되어 요청을 건너뛰었습니다.");
     const evidence = await analyze(model, student);
     const latest = read(),
       target = latest[group],

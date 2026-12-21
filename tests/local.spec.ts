@@ -20,7 +20,8 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     req.setEncoding("utf8");
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw);
-    if (!attempts++) {
+    attempts++;
+    if (attempts === 1 || attempts === 6) {
       res.writeHead(503);
       return res.end();
     }
@@ -83,6 +84,37 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
         .locator(".finding"),
     ).toHaveCount(5);
     expect(attempts).toBe(4);
+    await click("Gemma로 9명 재진단");
+    await expect(page.getByText("Gemma로 1명 재진단")).toBeVisible();
+    await expect(page.locator(".class-review")).toContainText(
+      "학생 03 · Ollama 요청 실패",
+    );
+    expect(attempts).toBe(13);
+    await click("Gemma로 1명 재진단");
+    await expect(page.locator(".class-review")).toContainText(
+      "제출자 10명 중 10명 분석 완료",
+    );
+    expect(attempts).toBe(14);
+    await page.reload();
+    await page
+      .getByLabel("학급", { exact: true })
+      .selectOption({ label: "2학년 1반" });
+    await click("교사 대시보드");
+    await expect(page.locator(".class-review")).toContainText(
+      "제출자 10명 중 10명 분석 완료",
+    );
+    await expect(page.locator(".class-review button")).toHaveCount(0);
+    await page.locator("summary").filter({ hasText: "학생 02" }).click();
+    await expect(
+      page.locator("details[open]").getByText("이전 근거 부족 →").first(),
+    ).toBeVisible();
+    const saved = await page.evaluate(
+      () => JSON.parse(localStorage.getItem("science.demo.v2")!)[1].students,
+    );
+    expect(saved[1].log).toHaveLength(6);
+    expect(saved[1].prior[0]).toHaveLength(5);
+    expect(saved[10].log).toHaveLength(0);
+    expect(saved[11].log).toHaveLength(0);
   } finally {
     server.close();
     server.closeAllConnections();

@@ -155,7 +155,7 @@ export function LocalSettings({
     </section>
   );
 }
-function Report({ log }: { log: Evidence[] }) {
+function Report({ log, previous }: { log: Evidence[]; previous?: Evidence[] }) {
   return (
     <>
       <h4>서술형 진단 · {log[0]?.model ?? "Mock AI (테스트용)"}</h4>
@@ -165,6 +165,11 @@ function Report({ log }: { log: Evidence[] }) {
             {concepts[e.id].label} <small>[{e.id}]</small>
           </strong>{" "}
           · {e.correct === null ? "" : e.correct ? "정답 · " : "오답 · "}
+          {previous && (
+            <small>
+              이전 {previous.find((old) => old.id === e.id)?.mark} →{" "}
+            </small>
+          )}
           {e.mark}
           {e.model && (
             <>
@@ -201,7 +206,7 @@ export function Review({
         </button>
       )}
       {error && <p role="alert">{error} 기존 결과를 유지했습니다.</p>}
-      <Report log={s.log} />
+      <Report log={s.log} previous={s.prior?.at(-1)} />
       {s.prior?.map((log, i) => (
         <details key={i}>
           <summary>이전 진단 {i + 1}</summary>

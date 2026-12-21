@@ -663,3 +663,10 @@ fieldset {
 select {
   max-width: 100%;
 }
+.class-review progress {
+  width: 100%;
+  accent-color: var(--blue);
+}
+.class-review button {
+  margin-top: 0;
+}
