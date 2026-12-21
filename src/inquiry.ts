@@ -326,8 +326,9 @@ export function conceptTrajectory(
 
   // 2. Misconception needs confirmation (never corrected after latest error).
   if (lastErrorIdx >= 0 && !correctionStep && !retestTransferStep) {
+    const lastErrorStepIdx = latestError ? steps.lastIndexOf(latestError) : -1;
     const hasPostErrorAttempts =
-      lastErrorIdx < graded.length - 1 || !!practice || !!retest;
+      lastErrorStepIdx >= 0 && lastErrorStepIdx < steps.length - 1;
     const subReason: MisconceptionSubReason =
       errorCount >= 2
         ? "반복 관찰"
@@ -335,15 +336,23 @@ export function conceptTrajectory(
           ? "교정 근거 미확인"
           : "최초 의심";
     const summary =
-      practice?.mark === "근거 있음" && retest && retest.mark !== "근거 있음"
-        ? "힌트 연습은 맞혔으나 독립 재확인에서도 오개념이 해소되지 않았습니다."
-        : subReason === "반복 관찰"
-          ? "오개념 의심 응답이 반복 관찰되었으며 교정 근거가 확인되지 않았습니다."
-          : subReason === "교정 근거 미확인"
-            ? "오개념 의심 응답 이후 아직 교정 근거가 확인되지 않았습니다."
-            : firstValidIdx >= 0 && firstValidIdx < lastErrorIdx
-              ? "이전에 타당한 이해 근거가 있었으나 이후 응답에서 오개념이 처음 관찰되었습니다."
-              : "오개념 의심 응답이 처음 관찰되었습니다. 후속 확인이 필요합니다.";
+      subReason === "최초 의심" && latestError?.phase === "독립 재확인"
+        ? "독립 재확인에서 처음 오개념 의심 응답이 관찰되었습니다."
+        : practice?.mark === "근거 있음" &&
+            retest &&
+            retest.mark === "개념 오류 의심"
+          ? "힌트 연습은 맞혔으나 독립 재확인에서도 오개념 의심 응답이 다시 관찰되었습니다."
+          : practice?.mark === "근거 있음" &&
+              retest &&
+              retest.mark !== "근거 있음"
+            ? "힌트 연습은 맞혔으나 독립 재확인에서 교정 여부를 확인할 근거가 부족합니다."
+            : subReason === "반복 관찰"
+              ? "오개념 의심 응답이 반복 관찰되었으며 교정 근거가 확인되지 않았습니다."
+              : subReason === "교정 근거 미확인"
+                ? "오개념 의심 응답 이후 아직 교정 근거가 확인되지 않았습니다."
+                : firstValidIdx >= 0 && firstValidIdx < lastErrorIdx
+                  ? "이전에 타당한 이해 근거가 있었으나 이후 응답에서 오개념이 처음 관찰되었습니다."
+                  : "오개념 의심 응답이 처음 관찰되었습니다. 후속 확인이 필요합니다.";
     return {
       id,
       outcome: "오개념 확인 필요",

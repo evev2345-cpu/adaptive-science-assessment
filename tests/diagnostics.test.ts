@@ -748,4 +748,32 @@ test("추가 문제 1·2 및 P1-1·P1-2 · 종료 후 근거 보존, 다개념 �
   assert.equal(tExtra.transfer, undefined);
   assert.deepEqual(tExtra.additionalEvidence, ["저항 3배면 전류 1/3배"]);
   assert.equal(tExtra.corrected, true);
+
+  // 추가 P1-1: 설명 근거 부족 -> 힌트 연습 근거 있음 -> 독립 재확인 최초 오개념 => 최초 의심 (뒤에 시도 없음)
+  const rRetFirst = makeRoom("재확인최초오류", false);
+  rRetFirst.config = { required: ["resistance"], min: 1, max: 3 };
+  const sRetFirst = rRetFirst.students[0];
+  sRetFirst.step = 3;
+  sRetFirst.target = "resistance";
+  sRetFirst.log = [mk("resistance", "근거 부족", "잘 모르겠어요", "설명")];
+  sRetFirst.practice = mk("resistance", "근거 있음", "힌트 보고 반비례 맞힘");
+  sRetFirst.retest = mk("resistance", "개념 오류 의심", "저항이 커지면 전류도 커진다");
+  const tRetFirst = conceptTrajectory(rRetFirst, sRetFirst, "resistance");
+  assert.equal(tRetFirst.outcome, "오개념 확인 필요");
+  assert.equal(tRetFirst.subReason, "최초 의심");
+  assert.ok(tRetFirst.summary.includes("독립 재확인에서 처음"));
+  assert.ok(!tRetFirst.summary.includes("해소되지 않았습니다"));
+
+  // 추가 P1-2: 초기 오개념 -> 힌트 연습 성공 -> 독립 재확인 근거 부족 => 교정 근거 미확인 + 근거 부족 문구 (미해소 단정 금지)
+  const sRetInc = rRetFirst.students[1];
+  sRetInc.step = 3;
+  sRetInc.target = "resistance";
+  sRetInc.log = [mk("resistance", "개념 오류 의심", "저항이 커지면 전류도 커진다", "설명")];
+  sRetInc.practice = mk("resistance", "근거 있음", "힌트 보고 반비례 맞힘");
+  sRetInc.retest = mk("resistance", "근거 부족", "잘 모르겠어요");
+  const tRetInc = conceptTrajectory(rRetFirst, sRetInc, "resistance");
+  assert.equal(tRetInc.outcome, "오개념 확인 필요");
+  assert.equal(tRetInc.subReason, "교정 근거 미확인");
+  assert.ok(tRetInc.summary.includes("교정 여부를 확인할 근거가 부족합니다"));
+  assert.ok(!tRetInc.summary.includes("해소되지 않았습니다"));
 });
