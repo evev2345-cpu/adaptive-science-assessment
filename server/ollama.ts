@@ -307,7 +307,33 @@ export function evaluateAttempt(
       "판정 요청과 과학 설명을 구분하기 어려워요. 관찰한 내용을 직접 설명해 주세요.",
     );
   if (ambiguous(text)) return hold();
-  if (id === "data" && dataConflict(q, current)) return conflict(current);
+  if (id === "data") {
+    if (dataConflict(q, current)) return conflict(current);
+    const excludedHit = (() => {
+      const m = text.match(/([ABC])(?:는|은|이|가|만|혼자|는혼자|만혼자){1,3}([0-9]+(?:\.[0-9]+)?)(?:옴|Ω|V|볼트)/i);
+      if (!m) return false;
+      const letter = m[1].toUpperCase();
+      const val = m[2];
+      if (q.answer.toUpperCase().includes(letter)) return false;
+      const circuitMatch = q.text.match(new RegExp(`${letter}\\s*\\([^)]*\\)`));
+      return !!circuitMatch && circuitMatch[0].includes(val);
+    })();
+    if (
+      relevant("data", text) &&
+      (excludedHit ||
+        /(?:저항|전압).{0,8}(?:같|동일|일정|고정)|(?:같은|동일한|일정한)(?:저항|전압)/.test(
+          text,
+        ))
+    )
+      return withPrior(
+        resultOf(
+          "근거 있음",
+          "설명 검증",
+          "변인 통제 조건에 맞는 근거를 선택한 답·이유와 대조했습니다.",
+          current,
+        ),
+      );
+  }
   if (id === "current" || id === "apply") {
     if (
       id === "apply" &&
@@ -386,18 +412,24 @@ export function evaluateAttempt(
         "선택한 답의 결과만 적었어요. 왜 그렇게 변하는지 이유를 함께 써 보세요.",
         current,
       );
+    const rel = relationIn(current, id);
+    const concisePoliteMatch =
+      id === "voltage"
+        ? /비[례레]/.test(text) && !/반비[례레]/.test(text)
+        : /반비[례레]/.test(text) && !/정비[례레]/.test(text);
     if (
       parts.length === 1 &&
-      fixed(text, id) &&
-      relationIn(text, id) === "quantified" &&
-      text.split("전류").length === 2 &&
-      !/아닌|반대|거짓|오류/.test(text)
+      !/아닌|반대|거짓|오류/.test(text) &&
+      ((fixed(text, id) && rel === "quantified" && text.split("전류").length === 2) ||
+        rel === "direction" ||
+        rel === "quantified" ||
+        concisePoliteMatch)
     )
       return withPrior(
         resultOf(
           "근거 있음",
           "설명 검증",
-          "이번 설명의 고정 조건과 변화 관계를 선택한 답·이유와 대조했습니다.",
+          "이번 설명의 변화 관계를 선택한 답·이유와 대조했습니다.",
           current,
         ),
       );

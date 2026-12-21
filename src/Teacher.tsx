@@ -240,6 +240,7 @@ export function Teacher({
           : isUrgent
             ? 3
             : 99;
+    const displayBadge = isInProgressOnly ? "후속 진행 중" : conceptState;
     const progressLabel = !submitted
       ? st.step
         ? phases[st.step - 1] + " 진행 중"
@@ -277,6 +278,7 @@ export function Teacher({
       submitted,
       bucket,
       conceptState,
+      displayBadge,
       hasCheck,
       confirmedIds,
       suspectIds,
@@ -342,9 +344,11 @@ export function Teacher({
   const bucketTone = (label: string | null) =>
     label === "오개념 재발" || label === "오개념 지속"
       ? "tone-alert"
-      : label === "추가 확인 필요" || label === "판단 보류"
-        ? "tone-warn"
-        : "tone-ok";
+      : label === "후속 진행 중"
+        ? "tone-progress"
+        : label === "추가 확인 필요" || label === "판단 보류"
+          ? "tone-warn"
+          : "tone-ok";
   const jumpFilter = (nextFilter: typeof filter) => {
     setFilter(nextFilter);
     document
@@ -640,12 +644,8 @@ export function Teacher({
                   <div className="priority-body">
                     <div className="priority-meta">
                       <strong>{nameOf(p.i)}</strong>
+                      <span className="badge tone-progress">후속 진행 중</span>
                       <span className="progress-pill">{p.progressLabel}</span>
-                      {p.conceptState && (
-                        <span className="badge tone-warn">
-                          {p.conceptState}
-                        </span>
-                      )}
                     </div>
                     <p className="priority-brief">{p.briefing}</p>
                   </div>
@@ -725,11 +725,11 @@ export function Teacher({
                           (p.s.retest ? " · 재확인 제출" : " · 재확인 미제출")}
                     </span>
                     <span className="summary-badges">
-                      {p.conceptState && (
+                      {p.displayBadge && (
                         <span
-                          className={"badge " + bucketTone(p.conceptState)}
+                          className={"badge " + bucketTone(p.displayBadge)}
                         >
-                          {p.conceptState}
+                          {p.displayBadge}
                         </span>
                       )}
                       {p.hasCheck && (

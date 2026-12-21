@@ -1334,6 +1334,11 @@ blockquote {
   border-color: #a5b4fc;
   color: #1e3a8a;
 }
+.badge.tone-progress {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
 .compact-btn {
   padding: 5px 12px;
   min-height: 34px;

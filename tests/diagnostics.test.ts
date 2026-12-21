@@ -349,3 +349,87 @@ test("개념 변화 7대 상태 전이 및 학급 상호배타 집계 검증", (
   assert.equal(sum.buckets.find((b) => b.label === "독립 적용 확인")?.count, 1);
   assert.equal(sum.buckets.find((b) => b.label === "추가 확인 필요")?.count, 1);
 });
+
+test("후속 문항 · 정답·이유 일치 시 자연스러운 구어체·제외 근거 인정 및 오류·단순재진술 차단", () => {
+  const qV = bank.voltage[0];
+  const qR = bank.resistance[0];
+  const qD = bank.data[0];
+  const weakModel = { mark: "근거 부족" as const, quote: "", note: "" };
+
+  // 2-2 학생 02 실전 사례 3건: 모델이 보수적으로 근거 부족을 반환해도 정답+이유+타당 구어체 설명이면 근거 있음
+  const r1 = evaluateAttempt(
+    model,
+    {
+      question: qV,
+      answer: qV.answer,
+      reason: qV.why,
+      context: { stage: "후속", history: [], explanation: "전류와 전압은 비례해요" },
+    },
+    weakModel,
+  );
+  assert.equal(r1.mark, "근거 있음");
+  assert.equal(r1.verification, "설명 검증");
+
+  const r2 = evaluateAttempt(
+    model,
+    {
+      question: qR,
+      answer: qR.answer,
+      reason: qR.why,
+      context: { stage: "후속", history: [], explanation: "반비례하는것 같아요" },
+    },
+    weakModel,
+  );
+  assert.equal(r2.mark, "근거 있음");
+  assert.equal(r2.verification, "설명 검증");
+
+  const r3 = evaluateAttempt(
+    model,
+    {
+      question: qD,
+      answer: qD.answer,
+      reason: qD.why,
+      context: { stage: "후속", history: [], explanation: "C는 혼자 10옴이에용" },
+    },
+    weakModel,
+  );
+  assert.equal(r3.mark, "근거 있음");
+  assert.equal(r3.verification, "설명 검증");
+
+  // 방어 유지: 단순 재진술, 모순, 잘못된 제외 수치는 여전히 차단
+  const bare = evaluateAttempt(
+    model,
+    {
+      question: qV,
+      answer: qV.answer,
+      reason: qV.why,
+      context: { stage: "후속", history: [], explanation: "3배예요" },
+    },
+    weakModel,
+  );
+  assert.equal(bare.mark, "근거 부족");
+
+  const wrongData = evaluateAttempt(
+    model,
+    {
+      question: qD,
+      answer: qD.answer,
+      reason: qD.why,
+      context: { stage: "후속", history: [], explanation: "C는 혼자 99옴이에용" },
+    },
+    weakModel,
+  );
+  assert.notEqual(wrongData.mark, "근거 있음");
+
+  const contra = evaluateAttempt(
+    model,
+    {
+      question: qR,
+      answer: qR.answer,
+      reason: qR.why,
+      context: { stage: "후속", history: [], explanation: "저항이 커지면 전류도 커져요" },
+    },
+    weakModel,
+  );
+  assert.equal(contra.mark, "개념 오류 의심");
+});
