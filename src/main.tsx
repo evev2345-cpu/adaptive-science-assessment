@@ -17,13 +17,31 @@ import type { Evidence } from "./engine.ts";
 import { analyze, request } from "./LocalAI.tsx";
 import { unit, ids } from "./content.ts";
 import { makeRoom, type Student, type Room } from "./classroom.ts";
+import {
+  DEMO_ACTIVE_ROOM,
+  isCompetitionDemoRoom,
+  makeCompetitionActiveRoom,
+  makeCompetitionClosedRoom,
+  makeCompetitionDemoRooms,
+} from "./demoRooms.ts";
 import { Circuit } from "./Circuit.tsx";
 import { Teacher, nameOf } from "./Teacher.tsx";
 import { Worksheet, Homework } from "./Worksheet.tsx";
 const key = "science.demo.v2";
 function read(): Room[] {
   const saved = localStorage.getItem(key);
-  if (saved) return JSON.parse(saved);
+  if (saved) {
+    const parsed: Room[] = JSON.parse(saved);
+    // Preserve custom/test storage while appending competition demo rooms for existing default classrooms.
+    if (
+      parsed.some((r) => r.name === "2학년 1반") &&
+      parsed.some((r) => r.name === "2학년 2반") &&
+      !parsed.some((r) => isCompetitionDemoRoom(r.name))
+    ) {
+      return [...parsed, ...makeCompetitionDemoRooms()];
+    }
+    return parsed;
+  }
   const legacy: Room[] = JSON.parse(
     localStorage.getItem("science.demo.v1") ?? "null",
   ) ?? [makeRoom("2학년 1반", true)];
@@ -33,6 +51,7 @@ function read(): Room[] {
       ...r,
       name: r.name === "2학년 2반" ? "2반 (이전 수업)" : r.name,
     })),
+    ...makeCompetitionDemoRooms(),
   ];
 }
 function App() {
@@ -94,6 +113,27 @@ function App() {
     }
     localStorage.setItem(key, JSON.stringify(latest));
     set(latest);
+  }
+  function resetDemo() {
+    if (!isCompetitionDemoRoom(room.name)) return;
+    if (
+      !confirm(
+        `현재 시연 학급(${room.name})만 초기 상태로 복원할까요?\n기존 2학년 1·2반과 다른 학급 데이터는 그대로 유지됩니다.`,
+      )
+    )
+      return;
+    const latest = read();
+    const target = latest[group];
+    if (!target || !isCompetitionDemoRoom(target.name)) return;
+    const fresh =
+      target.name === DEMO_ACTIVE_ROOM
+        ? makeCompetitionActiveRoom()
+        : makeCompetitionClosedRoom();
+    if (target.model) fresh.model = target.model;
+    latest[group] = fresh;
+    localStorage.setItem(key, JSON.stringify(latest));
+    set(latest);
+    I(0);
   }
   async function diagnose(student: Student) {
     const model = room.model;
@@ -243,7 +283,11 @@ function App() {
         </div>
         <div key={group + "-" + index}>
           {mode === 2 ? (
-            <Teacher {...props} rooms={rooms} />
+            <Teacher
+              {...props}
+              rooms={rooms}
+              resetDemo={isCompetitionDemoRoom(room.name) ? resetDemo : undefined}
+            />
           ) : mode === 1 ? (
             <Homework {...props} />
           ) : (

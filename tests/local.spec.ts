@@ -83,7 +83,7 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
       await expect(finding).toContainText("정성적 근거");
       await expect(finding).toContainText("“" + text + "”");
     }
-    await click("Gemma로 다시 진단");
+    await click("AI로 다시 진단");
     await expect(page.getByText("이전 진단 1")).toBeVisible();
     await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
     await page.getByText("예시 답안 테스트").click();
@@ -95,13 +95,13 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
         .locator(".finding"),
     ).toHaveCount(5);
     expect(attempts).toBe(4);
-    await click("Gemma로 9명 재진단");
-    await expect(page.getByText("Gemma로 1명 재진단")).toBeVisible();
+    await click("AI로 9명 재진단");
+    await expect(page.getByText("AI로 1명 재진단")).toBeVisible();
     await expect(page.locator(".class-review")).toContainText(
       "학생 03 · Ollama 요청 실패",
     );
     expect(attempts).toBe(13);
-    await click("Gemma로 1명 재진단");
+    await click("AI로 1명 재진단");
     await expect(page.locator(".class-review")).toContainText(
       "제출자 10명 중 10명 분석 완료",
     );
@@ -147,7 +147,7 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
       .selectOption({ label: "2학년 1반" });
     await click("교사 대시보드");
     await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
-    await click("Gemma로 1명 재진단");
+    await click("AI로 1명 재진단");
     await expect(page.locator(".class-review")).toContainText(
       "제출자 10명 중 10명 분석 완료",
     );

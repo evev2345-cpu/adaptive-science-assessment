@@ -69,11 +69,11 @@ function Question({ input, model }: { input: Input; model?: string }) {
             disabled={state === "loading"}
             onClick={() => set("loading")}
           >
-            Gemma로 발문 선택
+            AI 발문 추천
           </button>
         </p>
       ) : (
-        <p>로컬 Gemma 4를 선택하면 두 발문 중 하나를 추천받을 수 있어요.</p>
+        <p>AI 모델을 연결하면 두 발문 중 하나를 추천받을 수 있어요.</p>
       )}
       <small>
         교사 전용 · 모델에는 주제, 실험 조건, 발문 후보와 유형별 인원만

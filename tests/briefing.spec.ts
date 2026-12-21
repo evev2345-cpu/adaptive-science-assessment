@@ -46,7 +46,7 @@ test("교사만 발문 선택 · 집계만 전송 · 실패 시 기본 질문 �
         : { status: 502, json: { error: "실패" } },
     );
   });
-  const button = panel.getByRole("button", { name: "Gemma로 발문 선택" });
+  const button = panel.getByRole("button", { name: "AI 발문 추천" });
   await button.click();
   await expect(panel).toContainText("대안 질문");
   await button.click();
@@ -125,7 +125,7 @@ test("동률 주제와 인원은 본문에서 확인하고 모델 선택은 보�
   await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   const p = page.locator("#feedback").getByText(/공동 최다/);
   await expect(p).toContainText(/저항과 전류.*2명.*전압과 전류.*2명/);
-  await expect(page.getByText("Gemma로 발문 선택")).toHaveCount(0);
+  await expect(page.getByText("AI 발문 추천")).toHaveCount(0);
   await expect(
     page.locator("#feedback summary").filter({ hasText: "추가로 살펴볼" }),
   ).toContainText("저항과 전류");

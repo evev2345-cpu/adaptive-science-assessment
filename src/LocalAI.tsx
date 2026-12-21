@@ -107,7 +107,7 @@ export function LocalSettings({
   return (
     <section>
       <div className="row wrap">
-        <h2>서술형 진단</h2>
+        <h2>AI 개념 진단 설정</h2>
         <div className="row wrap">
           <select
             aria-label="서술형 진단 모델"
@@ -135,7 +135,7 @@ export function LocalSettings({
                 set(list);
                 if (!list.length)
                   throw Error(
-                    "로컬 Gemma 4가 없습니다. PowerShell에서 ollama list를 확인하세요.",
+                    "사용 가능한 로컬 AI 모델이 없습니다. PowerShell에서 ollama list를 확인하세요.",
                   );
               })
             }
@@ -149,7 +149,7 @@ export function LocalSettings({
       ) : (
         models.length > 0 && (
           <p role="status">
-            Gemma 4 모델 {models.length}개를 찾았습니다.{" "}
+            연결 가능한 로컬 AI 모델 {models.length}개를 찾았습니다.{" "}
             {room.model
               ? "선택한 모델로 예시 답안을 분석해 보세요."
               : "목록에서 사용할 모델을 선택하세요."}
@@ -224,7 +224,7 @@ export function Review({
           disabled={busy}
           onClick={() => run(() => diagnose(s))}
         >
-          {busy ? `로컬 분석 중 · ${seconds}초` : "Gemma로 다시 진단"}
+          {busy ? `AI 분석 중 · ${seconds}초` : "AI로 다시 진단"}
         </button>
       )}
       {error && <p role="alert">{error} 기존 결과를 유지했습니다.</p>}

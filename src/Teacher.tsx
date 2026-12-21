@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { LearningRecord } from "./LearningRecord.tsx";
 import { ClassBriefing } from "./ClassBriefing.tsx";
+import { isCompetitionDemoRoom } from "./demoRooms.ts";
 import { buildTeacherOverview } from "./teacherOverview.ts";
 import { LocalSettings } from "./LocalAI.tsx";
 import { useEffect, useRef, useState } from "react";
@@ -79,7 +80,7 @@ function ClassReview({ room, diagnose }: Pick<Props, "room" | "diagnose">) {
         ) : (
           pending.length > 0 && (
             <button className="primary" onClick={start}>
-              Gemma로 {pending.length}명 재진단
+              AI로 {pending.length}명 재진단
             </button>
           )
         )}
@@ -115,7 +116,8 @@ export function Teacher({
   save,
   rooms,
   diagnose,
-}: Props & { rooms: Room[] }) {
+  resetDemo,
+}: Props & { rooms: Room[]; resetDemo?: () => void }) {
   const { students, config: c, phase } = room,
     closed = phase === 4;
   const a = summary(room),
@@ -257,58 +259,68 @@ export function Teacher({
                 : `${phases[phase]} ${phase === 3 ? "완료" : "제출"} ${count} / ${students.length}명`}
             </span>
             <em className="model-chip">{room.model ?? "테스트용 Mock AI"}</em>
+            {isCompetitionDemoRoom(room.name) && (
+              <em className="model-chip">가상 시연 데이터</em>
+            )}
           </div>
-          {subTab === "students" && (
-            <div className="stage-bar-actions">
-              {!closed && phase < 3 && (
-                <button
-                  type="button"
-                  className="pale compact-btn"
-                  onClick={() => {
-                    if (
-                      remaining &&
-                      !confirm(
-                        `${remaining}명이 아직 ${phases[phase]}을 제출하지 않았습니다. ${phases[phase + 1]} 단계를 열까요?`,
-                      )
+          <div className="stage-bar-actions">
+            {subTab === "students" && !closed && phase < 3 && (
+              <button
+                type="button"
+                className="pale compact-btn"
+                onClick={() => {
+                  if (
+                    remaining &&
+                    !confirm(
+                      `${remaining}명이 아직 ${phases[phase]}을 제출하지 않았습니다. ${phases[phase + 1]} 단계를 열까요?`,
                     )
-                      return;
-                    openNext(room);
-                    save();
-                  }}
-                >
-                  {phases[phase + 1]} 단계 열기
-                </button>
-              )}
-              {!closed && (
-                <button
-                  type="button"
-                  className="pale compact-btn"
-                  onClick={() => {
-                    if (
-                      remaining &&
-                      !confirm(
-                        `${remaining}명이 아직 진행 중입니다. 수업을 종료하고 결과를 저장할까요?`,
-                      )
+                  )
+                    return;
+                  openNext(room);
+                  save();
+                }}
+              >
+                {phases[phase + 1]} 단계 열기
+              </button>
+            )}
+            {subTab === "students" && !closed && (
+              <button
+                type="button"
+                className="pale compact-btn"
+                onClick={() => {
+                  if (
+                    remaining &&
+                    !confirm(
+                      `${remaining}명이 아직 진행 중입니다. 수업을 종료하고 결과를 저장할까요?`,
                     )
-                      return;
-                    room.phase = 4;
-                    save();
-                  }}
-                >
-                  수업 종료 및 저장
-                </button>
-              )}
-              {closed && !room.assigned && (
-                <button
-                  type="button"
-                  className="pale compact-btn"
-                  onClick={() => setSubTab("analysis")}
-                >
-                  보충 과제 배부 →
-                </button>
-              )}
-            </div>
-          )}
+                  )
+                    return;
+                  room.phase = 4;
+                  save();
+                }}
+              >
+                수업 종료 및 저장
+              </button>
+            )}
+            {subTab === "students" && closed && !room.assigned && (
+              <button
+                type="button"
+                className="pale compact-btn"
+                onClick={() => setSubTab("analysis")}
+              >
+                보충 과제 배부 →
+              </button>
+            )}
+            {resetDemo && (
+              <button
+                type="button"
+                className="pale compact-btn"
+                onClick={resetDemo}
+              >
+                시연 학급 초기화
+              </button>
+            )}
+          </div>
         </div>
         <div
           className={
