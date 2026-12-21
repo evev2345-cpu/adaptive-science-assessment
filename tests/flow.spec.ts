@@ -6,6 +6,7 @@ test("학생 → 별도 교사 탭 → 수업 종료 → 과제", async ({ page:
   await p.screenshot({ path: "test-results/start.png" });
   await t.goto("/");
   await t.getByText("교사 대시보드").click();
+  await t.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   t.on("dialog", (d) => d.accept());
   const open = async (label: string) => {
     await t.bringToFront();
@@ -90,6 +91,7 @@ test("진행 제한과 피드백 검토 및 미제출 종료", async ({ page }) 
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("교사 대시보드");
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
 
   await expect(
     page.getByText("학급 지도 제안", { exact: false }),
@@ -103,6 +105,7 @@ test("진행 제한과 피드백 검토 및 미제출 종료", async ({ page }) 
   await click("예측 제출");
   await expect(page.getByText(/기다려 주세요/)).toBeVisible();
   await click("교사 대시보드");
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   page.on("dialog", (d) => d.accept());
   await click("수업 종료 및 저장");
   await click("수업 활동");
@@ -115,6 +118,7 @@ test("교사 전환 취소와 늦은 학생의 예측 보호", async ({ page }) 
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("교사 대시보드");
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   page.once("dialog", (d) => d.dismiss());
   await click("관찰 단계 열기");
   await expect(page.locator("[aria-current=step]")).toContainText("예측");
@@ -140,6 +144,7 @@ test("Mock · 후속 한도가 0일 때 저항 보충 후 개념별 표와 전�
   };
   page.on("dialog", (d) => d.accept());
   await click("교사 대시보드");
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   await page.getByText("활동별 진단 설정").click();
   await page.locator("fieldset select").last().selectOption("0");
   await click(
@@ -162,6 +167,9 @@ test("Mock · 후속 한도가 0일 때 저항 보충 후 개념별 표와 전�
   await click(
     "설명 제출",
     "교사 대시보드",
+  );
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
+  await click(
     "수업 종료 및 저장",
     "수업 종료 후 전체 배부",
     "보충 과제",
@@ -177,6 +185,7 @@ test("Mock · 후속 한도가 0일 때 저항 보충 후 개념별 표와 전�
     "응답 제출",
     "교사 대시보드",
   );
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   const row = page
     .locator("table")
     .first()
@@ -195,12 +204,14 @@ test("교사 요약 · 제출자와 항목 분모, 우선 개념, 응답 및 피
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto("/");
   await page.getByText("교사 대시보드").click();
-  const overview = page.getByRole("region", { name: "학급 요약" });
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
+  const overview = page.getByRole("region", { name: "세부 학급 지표" });
   await expect(overview).toContainText("아직 제출된 설명이 없습니다.");
   await expect(overview).toContainText("—");
   await page
     .getByLabel("학급", { exact: true })
     .selectOption({ label: "2학년 1반" });
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   await expect(overview).toContainText("2명 / 제출자 9명");
   await expect(overview).toContainText("37%");
   await expect(overview).toContainText("필수 항목 27건 중 10건");
@@ -216,6 +227,7 @@ test("교사 요약 · 제출자와 항목 분모, 우선 개념, 응답 및 피
     "저항이 커지면 전류도 커진다",
   );
   await expect(page.locator("details[open] summary").first()).toBeInViewport();
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   await overview.getByText("학급 피드백 검토").click();
   await expect(page.locator("#feedback")).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
@@ -282,6 +294,7 @@ test("QA · 03 계산 안내와 종료 직전 근거, 보충 대상만 배부", 
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("교사 대시보드");
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
   page.on("dialog", (d) => d.accept());
   await click("수업 종료 및 저장");
   await expect(page.locator(".concept-table")).toContainText(
@@ -292,6 +305,7 @@ test("QA · 03 계산 안내와 종료 직전 근거, 보충 대상만 배부", 
   await expect(page.locator(".lesson")).toContainText(
     "독립 재확인 제출 0 / 7명",
   );
+  await page.getByRole("tab", { name: /학생 확인/ }).click();
   await page.locator("#student-3 > summary").click();
   await expect(page.locator("#student-3")).toContainText(
     "종료 직전 · 오개념 의심",

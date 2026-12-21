@@ -1149,6 +1149,54 @@ blockquote {
 .progress-bar-track .seg-progress {
   background: #3b82f6;
 }
+.kpi-grid.five-up {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.progress-bar-track .seg-pending {
+  background: #f59e0b;
+}
+.kpi-card.tone-progress {
+  border-color: #bfdbfe;
+  background: #f5f9ff;
+}
+.kpi-card.tone-pending {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+.kpi-card.has-highlight.tone-progress {
+  border-left: 4px solid #2563eb;
+}
+.kpi-card.has-highlight.tone-pending {
+  border-left: 4px solid #d97706;
+}
+.teacher-subtabs {
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.teacher-subtabs button {
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 700;
+}
+.teacher-subtabs button.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+}
+.teacher-subtabs button em {
+  font-style: normal;
+  font-size: 12px;
+  opacity: 0.85;
+  margin-left: 4px;
+}
 .kpi-card.is-empty {
   border-color: var(--line);
   background: #f8fafc;
@@ -1421,7 +1469,8 @@ blockquote {
   }
 }
 @media (max-width: 900px) {
-  .kpi-grid {
+  .kpi-grid,
+  .kpi-grid.five-up {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

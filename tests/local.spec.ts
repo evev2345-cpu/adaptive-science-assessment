@@ -48,6 +48,7 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     const click = (name: string) =>
       page.getByRole("button", { name, exact: true }).click();
     await click("교사 대시보드");
+    await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
     await click("Ollama 모델 찾기");
     await expect(page.getByRole("status")).toContainText("1개");
     await page.getByLabel("서술형 진단 모델").selectOption(model);
@@ -84,6 +85,7 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
     }
     await click("Gemma로 다시 진단");
     await expect(page.getByText("이전 진단 1")).toBeVisible();
+    await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
     await page.getByText("예시 답안 테스트").click();
     await click("예시 답안 분석");
     await expect(
@@ -109,10 +111,12 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
       .getByLabel("학급", { exact: true })
       .selectOption({ label: "2학년 1반" });
     await click("교사 대시보드");
+    await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
     await expect(page.locator(".class-review")).toContainText(
       "제출자 10명 중 10명 분석 완료",
     );
     await expect(page.locator(".class-review button")).toHaveCount(0);
+    await page.getByRole("tab", { name: /학생 확인/ }).click();
     await page.locator("summary").filter({ hasText: "학생 02" }).click();
     await page
       .locator("details[open]")
@@ -142,6 +146,7 @@ test("Ollama 호환 HTTP 테스트 서버로 모델 선택, 실패 후 재제출
       .getByLabel("학급", { exact: true })
       .selectOption({ label: "2학년 1반" });
     await click("교사 대시보드");
+    await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
     await click("Gemma로 1명 재진단");
     await expect(page.locator(".class-review")).toContainText(
       "제출자 10명 중 10명 분석 완료",
@@ -202,7 +207,9 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
       for (const name of names)
         await page.getByRole("button", { name, exact: true }).click();
     };
-    await click(t, "교사 대시보드", "Ollama 모델 찾기");
+    await click(t, "교사 대시보드");
+    await t.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
+    await click(t, "Ollama 모델 찾기");
     await t.getByLabel("서술형 진단 모델").selectOption(model);
     await click(p, "두 배가 된다");
     await p.getByLabel("예측 이유").fill("찍음");
@@ -258,6 +265,7 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
     await expect(row.locator("td").nth(1)).toContainText("0 → 1명");
     await expect(t.getByText(/수업 0명 → 재확인 반영 1명/)).toBeVisible();
     await expect(t.getByText(/독립 재확인 제출 1/)).toBeVisible();
+    await t.getByRole("tab", { name: /학생 확인/ }).click();
     await t.locator("#student-0 > summary").click();
     const record = t.locator("#student-0");
     await expect(record.locator(".answer")).toHaveCount(3);
@@ -311,6 +319,7 @@ test("QA · 04 직접 설명은 잘못된 모델 인용과 별도로 검증해 �
       page.getByRole("button", { name, exact: true }).click();
     await page.getByLabel("학급", { exact: true }).selectOption("1");
     await click("교사 대시보드");
+    await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
     await click("Ollama 모델 찾기");
     await page.getByLabel("서술형 진단 모델").selectOption(model);
     await click("수업 활동");
