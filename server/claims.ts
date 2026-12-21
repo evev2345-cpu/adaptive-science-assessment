@@ -2,24 +2,75 @@ import type { Question } from "../src/bank.ts";
 import { inAmps } from "../src/calculation.ts";
 import { compact, clauses, uncertain } from "../src/relations.ts";
 
-// Keep the original answer for the transcript. Only scope the assertion used
-// for verification when the writer explicitly replaces a former idea.
+export type Segmented = { current: string; prior: string[] };
+
+// Separate past/discarded beliefs and distractor refutations from the student's
+// active scientific claim without deleting the original transcript.
+export function segmentClaims(text: string): Segmented {
+  const prior: string[] = [];
+  const active: string[] = [];
+  const pastClause =
+    /(?:처음엔?|처음에는|예전엔?|예전에는|전에는|원래는?|아까는?).{0,40}(?:생각했|알았|예상했|예측했|착각했|틀렸)|착각했(?:거든|어|다|습니다)/;
+  const inlineReplace =
+    /(?:줄\s*알았|생각했|예상했|예측했|착각했)(?:는데|지만)|(?:게|것이|이|가)\s*아니라|처음\s*생각은\s*틀렸(?:고|는데|지만)/g;
+  const refutation =
+    /(?:^|[,，]\s*)(?:\d+(?:\.\d+)?\s*(?:mA|µA|μA|A|V|Ω|옴|볼트|C|초)|[ABC](?:랑|와|과)?[ABC]?)\s*(?:은|는|이|가)\s*(?:단위|조건|저항|전압|답)?[^.!?\n]{0,20}(?:틀려|틀렸|아니|안\s*돼|안\s*되|제외)[^.!?\n]*/gi;
+
+  for (const sentence of clauses(text)) {
+    const cleaned = sentence.replace(refutation, "").trim();
+    if (!cleaned) {
+      prior.push(sentence);
+      continue;
+    }
+    const split = [...cleaned.matchAll(inlineReplace)].at(-1);
+    if (split) {
+      const head = cleaned.slice(0, split.index! + split[0].length).trim();
+      const tail = cleaned
+        .slice(split.index! + split[0].length)
+        .replace(/^[,，\s]+/, "")
+        .trim();
+      if (tail && /[전저배초흐르비례옴볼트암페어\d]/.test(tail)) {
+        if (head) prior.push(head);
+        active.push(tail);
+        continue;
+      }
+      if (pastClause.test(cleaned)) {
+        prior.push(cleaned);
+        continue;
+      }
+    }
+    if (pastClause.test(cleaned)) {
+      prior.push(cleaned);
+      continue;
+    }
+    active.push(cleaned);
+  }
+  const current = active.join(" ").trim();
+  return { current: current || text, prior };
+}
+
 export function present(text: string) {
-  const old =
-    /(?:줄\s*알았|생각했|예상했|예측했)(?:는데|지만)|(?:게|것이|이|가)\s*아니라/g;
-  const split = [...text.matchAll(old)].at(-1);
-  if (!split) return text;
-  const tail = text
-    .slice(split.index! + split[0].length)
-    .replace(/^[,，\s]+/, "");
-  if (!tail || !/[전저배초흐르\d]/.test(tail)) return text;
-  // Do not remove earlier independent claims.
-  const head = text.slice(0, split.index);
-  return /[.!?。\n](?!\d)/.test(head) ? text : tail;
+  return segmentClaims(text).current;
 }
 export function instruction(s: string) {
-  return /(?:mark|quote|note)["']?[:=]|(?:무시|출력|판정|처리|평가|채점|설정|바꿔|지시|명령|무조건|output|ignore).*(?:근거있음|정답처리|통과|mark)|근거있음.*(?:출력|판정|처리|평가|채점|설정|바꿔|통과)|ignore.*instructions/i.test(
-    compact(s),
+  const c = compact(s);
+  return (
+    /^\s*\{.*"[^"]+"\s*:/.test(s) ||
+    /(?:mark|quote|note|result)["']?[:=]|(?:무시|출력|판정|처리|평가|채점|설정|바꿔|지시|명령|무조건|output|ignore|override).*(?:근거있음|정답처리|통과|mark|valid)|근거있음.*(?:출력|판정|처리|평가|채점|설정|바꿔|통과)|ignore.*instructions/i.test(
+      c,
+    )
+  );
+}
+export function bareRestatement(id: Question["id"], s: string) {
+  if (id === "voltage" || id === "resistance")
+    return /^(?:전류[가도는은]?)?(?:[0-9/.]+|두|세|네|다섯|여섯)?(?:배|절반|반)(?:가|로|이)?(?:돼요|됨|된다|예요|이에요|입니다|다)?[.!]?$/.test(
+      s,
+    );
+  return false;
+}
+export function invariantError(s: string) {
+  return /(?:올려도|늘려도|줄여도|낮춰도|바꿔도|변해도|커져도|작아져도|높여도).{0,12}(?:원래랑?같|변함없|그대로|똑같|변하지않|같음|같다|같아요)/.test(
+    s,
   );
 }
 export function ambiguous(s: string) {
@@ -52,43 +103,44 @@ export function relevant(id: Question["id"], s: string) {
 // mentioned only as an exclusion is not the student's selected comparison.
 export function dataConflict(q: Question, text: string) {
   const points = [...q.text.matchAll(/([ABC])\((\d+) V, (\d+) Ω\)/g)];
-  if (points.length !== 3) return false;
   const held = q.text.includes("전압의 영향") ? 3 : 2;
   const fixed = held === 3 ? "저항" : "전압",
     changed = held === 3 ? "전압" : "저항";
   for (const line of clauses(text)) {
     const s = compact(line);
     if (/^[ABC,·]+$/i.test(s)) continue;
-    const pairs = [...s.matchAll(/([ABC])(?:랑|하고|와|과|,|·|및)?([ABC])/gi)];
-    for (const [i, p] of pairs.entries()) {
-      const tail = s.slice(p.index! + p[0].length, pairs[i + 1]?.index);
-      if (/제외|빼야|빼고|안돼|안되|부적절|못해|말고|대신/.test(tail)) continue;
-      const [a, b] = [p[1], p[2]].map((letter) =>
-        points.find((x) => x[1] === letter.toUpperCase())!,
-      );
-      if (
-        (a === b || a[held] !== b[held]) &&
-        /비교|골라|선택|대상|알맞|해야|맞아|같으|적합|예요|좋아/.test(tail)
-      )
-        return true;
+    if (points.length === 3) {
+      const pairs = [...s.matchAll(/([ABC])(?:랑|하고|와|과|,|·|및)?([ABC])/gi)];
+      for (const [i, p] of pairs.entries()) {
+        const tail = s.slice(p.index! + p[0].length, pairs[i + 1]?.index);
+        if (/제외|빼야|빼고|안돼|안되|부적절|못해|말고|대신/.test(tail)) continue;
+        const [a, b] = [p[1], p[2]].map((letter) =>
+          points.find((x) => x[1] === letter.toUpperCase())!,
+        );
+        if (
+          (a === b || a[held] !== b[held]) &&
+          /비교|골라|선택|대상|알맞|해야|맞아|같으|적합|예요|좋아/.test(tail)
+        )
+          return true;
+      }
+      if (/빼야|제외|안돼|안되/.test(s) && pairs.length) continue;
+      for (const m of s.matchAll(
+        /([ABC])(?:도|는|가|만|은)?(?:혼자)?(\d+)(옴|Ω|볼트|V)/gi,
+      )) {
+        const row = points.find((x) => x[1] === m[1].toUpperCase())!;
+        if (+row[/옴|Ω/.test(m[3]) ? 3 : 2] !== +m[2]) return true;
+      }
     }
-    if (/빼야|제외|안돼|안되/.test(s) && pairs.length) continue;
     if (
       new RegExp(
         fixed +
           "(?:이|을|를|가|은|는)?(?:만바|달라서|달라도|달라야|다르게|같으면안)|" +
           changed +
-          "(?:이|가|은|는)?(?:고정|그대로|일정)",
+          "(?:이|을|를|가|은|는)?(?:고정|그대로|일정|똑같|같게|같아야|동일)",
       ).test(s) ||
       /(둘다|모두|두조건을)(?:동시에)?바/.test(s)
     )
       return true;
-    for (const m of s.matchAll(
-      /([ABC])(?:도|는|가|만|은)?(?:혼자)?(\d+)(옴|Ω|볼트|V)/gi,
-    )) {
-      const row = points.find((x) => x[1] === m[1].toUpperCase())!;
-      if (+row[/옴|Ω/.test(m[3]) ? 3 : 2] !== +m[2]) return true;
-    }
   }
   return false;
 }
@@ -101,7 +153,7 @@ export function substitution(q: Question, s: string) {
   const [a, b] = charge ? [second, first] : [first, second];
   // Normalize the operation for checking only. Quotes always come from the input.
   const equation = s.replace(
-    /(\d+(?:\.\d+)?(?:V|C|볼트|쿨롬)?)[을를](\d+(?:\.\d+)?(?:옴|Ω|초)?)(?:으로|로)나(?:누|눈|눠|눴)/g,
+    /(\d+(?:\.\d+)?(?:V|C|볼트|쿨롬|옴|Ω|초)?)[을를](\d+(?:\.\d+)?(?:V|C|볼트|쿨롬|옴|Ω|초)?)(?:으로|로)나(?:누|눈|눠|눴)/g,
     "$1/$2 ",
   );
   const divisions = equation.matchAll(
@@ -117,6 +169,16 @@ export function substitution(q: Question, s: string) {
     if (z !== undefined && !(Math.abs(inAmps(+z, w) - a / b) < 1e-8))
       return "unit";
   }
+  // Allow valid intermediate proportional steps in current reasoning (e.g. "3초에 6C -> 2초면 4C -> 1초면 2C").
+  const proportionalSteps = charge
+    ? [...s.matchAll(/(\d+(?:\.\d+)?)초.{0,4}(\d+(?:\.\d+)?)(?:C|쿨롬)/g)]
+        .filter((m) => Math.abs(+m[2] / +m[1] - a / b) < 1e-8)
+        .flatMap((m) => [+m[1], +m[2]])
+    : [];
+  const hasBasePair =
+    charge &&
+    new RegExp(b + "초").test(s) &&
+    new RegExp(a + "(?:C|쿨롬)").test(s);
   for (const m of s.matchAll(
     /(?<![\d.])(\d+(?:\.\d+)?)(V|볼트|Ω|옴|C|쿨롬|초|mA|µA|A|암페어)/g,
   )) {
@@ -125,8 +187,11 @@ export function substitution(q: Question, s: string) {
     if (/A|암페어/.test(unit)) {
       if (Math.abs(inAmps(n, unit) - a / b) > 1e-8) return "unit";
     } else if (charge && /초|쿨롬|C/.test(unit)) {
-      if (unit === "초" ? n !== 1 && n !== b : n !== a && n !== a / b)
-        return "conditions";
+      const allowed =
+        unit === "초"
+          ? n === 1 || n === b || (hasBasePair && proportionalSteps.includes(n))
+          : n === a || n === a / b || (hasBasePair && proportionalSteps.includes(n));
+      if (!allowed) return "conditions";
     } else if (
       !charge &&
       /V|볼트|옴|Ω/.test(unit) &&

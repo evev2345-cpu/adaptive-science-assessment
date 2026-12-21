@@ -1,7 +1,7 @@
 import { predictions } from "./content.ts";
 import type { Mark, Poe } from "./engine.ts";
 import type { observations } from "./observations.ts";
-export { compact, clauses, uncertain, relationIn, variable, fixed };
+export { compact, clauses, uncertain, relationIn, variable, fixed, direction };
 type Stage = "예측" | "설명";
 type Claim = { mark: Mark; response: string; stage: Stage; note: string };
 type Relation = "voltage" | "resistance";
@@ -57,9 +57,11 @@ export function factor(value: string) {
   return words[a] ?? Number(a) / Number(b);
 }
 function direction(value: string) {
-  if (/감소|낮|줄|작|떨어|내리|적어|약해/.test(value)) return -1;
-  if (/증가|높|커|크|늘|키울|키우|올려|올리|올렸|많아|강해|올라/.test(value))
-    return 1;
+  const neg = /감소|낮|줄|작|떨어|내리|적어|약해/.test(value);
+  const pos = /증가|높|커|크|늘|키울|키우|올려|올리|올렸|많아|많이흐|강해|올라/.test(value);
+  if (neg && pos) return 0;
+  if (neg) return -1;
+  if (pos) return 1;
   return 0;
 }
 // Work on one variable/current claim at a time. Do not let an adjacent
@@ -85,6 +87,13 @@ function relationIn(line: string, id: Relation) {
     const [before, after] = scoped.split("전류");
     if (!after || /일정|고정|그대로/.test(before)) continue;
     const change = after.split(/[,，;]|그리고|반면|전류/)[0];
+    if (
+      /감소|낮|줄|작|떨어|내리|적어|약해/.test(change) &&
+      /증가|높|커|크|늘|키울|키우|올려|올리|올렸|많아|강해|올라/.test(change)
+    )
+      return "error";
+    if (id === "resistance" && /정비례/.test(change)) return "error";
+    if (id === "voltage" && /반비례/.test(change)) return "error";
     const a = factor(before),
       b = factor(change);
     if (a && b) {

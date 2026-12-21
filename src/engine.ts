@@ -18,6 +18,7 @@ export type Mark =
 export type Evidence = {
   model?: string;
   quote?: string;
+  priorClaim?: string;
   verification?: "선택 검증" | "설명 검증" | "모델 검토" | "교사 확인";
   revision?: number;
   stage?: "예측" | "설명";
@@ -29,7 +30,7 @@ export type Evidence = {
   correct: boolean | null;
   mark: Mark;
 };
-export const rubricRevision = 6;
+export const rubricRevision = 7;
 export const statuses = [
   "이해 근거 확보",
   "추가 확인 필요",

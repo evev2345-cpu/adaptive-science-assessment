@@ -7,12 +7,14 @@ import {
 } from "../src/content.ts";
 import type { Attempt } from "../src/attempt.ts";
 import {
-  present,
+  segmentClaims,
   instruction,
   relevant,
   ambiguous,
   dataConflict,
   substitution,
+  bareRestatement,
+  invariantError,
 } from "./claims.ts";
 import { amps, type Evidence, type Poe } from "../src/engine.ts";
 import type { AIProvider } from "../src/provider.ts";
@@ -270,19 +272,27 @@ export function evaluateAttempt(
       reason === "모르겠다" ? undefined : reason,
     );
   }
-  const current = present(explanation);
+  const segmented = segmentClaims(explanation);
+  const current = segmented.current;
+  const priorClaim = segmented.prior.length
+    ? segmented.prior.join(" ")
+    : undefined;
   const text = compact(current);
   const id = q.id;
+  const withPrior = (e: Evidence): Evidence =>
+    priorClaim ? { ...e, priorClaim } : e;
   const hold = (
     note = "답과 선택 이유는 맞습니다. 직접 쓴 설명과의 일치 여부를 확인해 주세요.",
     quote?: string,
-  ) => resultOf("근거 부족", "교사 확인", note, quote);
+  ) => withPrior(resultOf("근거 부족", "교사 확인", note, quote));
   const conflict = (quote: string) =>
-    resultOf(
-      "개념 오류 의심",
-      "설명 검증",
-      "직접 쓴 설명이 선택한 이유와 달라요. 조건을 다시 확인해 보세요.",
-      quote,
+    withPrior(
+      resultOf(
+        "개념 오류 의심",
+        "설명 검증",
+        "직접 쓴 설명이 선택한 이유와 달라요. 조건을 다시 확인해 보세요.",
+        quote,
+      ),
     );
   if (instruction(explanation))
     return hold(
@@ -298,15 +308,17 @@ export function evaluateAttempt(
         current,
       );
     if (check === "unit")
-      return resultOf(
-        "계산 실수",
-        "설명 검증",
-        "식의 계산 결과와 단위를 다시 확인해 보세요.",
-        current,
+      return withPrior(
+        resultOf(
+          "계산 실수",
+          "설명 검증",
+          "식의 계산 결과와 단위를 다시 확인해 보세요.",
+          current,
+        ),
       );
     if (
       id === "apply" &&
-      /전압.{0,8}저항.{0,6}곱|저항을전압으로나|I=R\/V/i.test(text)
+      /전압.{0,8}저항.{0,6}곱|저항을전압으로나|I=R\/V|I=V[×*]R/i.test(text)
     )
       return conflict(current);
     if (id === "current" && /총전하량이(?:바로)?전류|전자.{0,8}속도/.test(text))
@@ -317,13 +329,17 @@ export function evaluateAttempt(
     const parts = clauses(current).flatMap((line) =>
       line.split(/하지만|그런데|그리고|반면|[,，;]/),
     );
-    const contrary = parts.find((line) => relationIn(line, id) === "error");
+    const contrary = parts.find(
+      (line) => relationIn(line, id) === "error" || invariantError(compact(line)),
+    );
     if (contrary)
-      return resultOf(
-        "개념 오류 의심",
-        "설명 검증",
-        "선택은 맞지만 직접 쓴 변화 관계와 일치하지 않습니다.",
-        contrary.trim(),
+      return withPrior(
+        resultOf(
+          "개념 오류 의심",
+          "설명 검증",
+          "선택은 맞지만 직접 쓴 변화 관계와 일치하지 않습니다.",
+          contrary.trim(),
+        ),
       );
     // Independently substantiate only a single controlled statement about this question.
     // A multiplier on the independent variable is not a current ratio.
@@ -343,13 +359,20 @@ export function evaluateAttempt(
       );
     if (ratioMismatch)
       return singleRatio
-        ? resultOf(
-            "개념 오류 의심",
-            "설명 검증",
-            "전류의 변화 배수가 선택한 답과 다릅니다.",
-            current,
+        ? withPrior(
+            resultOf(
+              "개념 오류 의심",
+              "설명 검증",
+              "전류의 변화 배수가 선택한 답과 다릅니다.",
+              current,
+            ),
           )
         : hold(undefined, current);
+    if (bareRestatement(id, text))
+      return hold(
+        "선택한 답의 결과만 적었어요. 왜 그렇게 변하는지 이유를 함께 써 보세요.",
+        current,
+      );
     if (
       parts.length === 1 &&
       fixed(text, id) &&
@@ -357,11 +380,13 @@ export function evaluateAttempt(
       text.split("전류").length === 2 &&
       !/아닌|반대|거짓|오류/.test(text)
     )
-      return resultOf(
-        "근거 있음",
-        "설명 검증",
-        "이번 설명의 고정 조건과 변화 관계를 선택한 답·이유와 대조했습니다.",
-        current,
+      return withPrior(
+        resultOf(
+          "근거 있음",
+          "설명 검증",
+          "이번 설명의 고정 조건과 변화 관계를 선택한 답·이유와 대조했습니다.",
+          current,
+        ),
       );
   }
   // Whitespace is ignored for alignment only. Never cite a history or a choice as free text.
@@ -385,5 +410,5 @@ export function evaluateAttempt(
     );
   if (candidate.mark !== "근거 있음" && candidate.mark !== "정성적 근거")
     return hold(undefined, quote);
-  return resultOf(candidate.mark, "모델 검토", candidate.note, quote);
+  return withPrior(resultOf(candidate.mark, "모델 검토", candidate.note, quote));
 }

@@ -18,6 +18,7 @@ import {
   relationIn,
   variable,
   fixed,
+  direction,
 } from "../src/relations.ts";
 // Normalize only whitespace for alignment. The displayed quote is always a
 // slice of the student's text, never reconstructed by the model.
@@ -65,7 +66,11 @@ function evaluate(
       const response = definitions[0],
         line = compact(response);
       if (!uncertain.test(line) && !/없지|잘못|틀린/.test(line)) {
-        if (/총전하량/.test(line) && /시간과는?관계가?없|시간과무관/.test(line))
+        const hasUnitTime = /1초|단위시간|매초|초당|시간당|시간으로나/.test(line);
+        if (
+          /(?:총|전체)전하량/.test(line) &&
+          (!hasUnitTime || /시간과는?관계가?없|시간과무관/.test(line))
+        )
           return {
             stage: "설명",
             response,
@@ -73,10 +78,9 @@ function evaluate(
             note: "총 전하량과 단위 시간당 전하량을 구별해 주세요.",
           };
         if (
-          /전류[는란가]?(?:1초동안|단위시간에|매초).{0,24}(?:지나|통과|이동|흐르).{0,6}전하량/.test(
-            line,
-          ) &&
-          !/총전하량|시간과무관/.test(line)
+          hasUnitTime &&
+          /지나|통과|이동|흐르|나[눈눠누]/.test(line) &&
+          !/(?:총|전체)전하량|시간과무관/.test(line)
         )
           return {
             stage: "설명",
@@ -84,7 +88,7 @@ function evaluate(
               cite?.stage === "설명" &&
               response.includes(cite.response) &&
               /전하량/.test(cite.response) &&
-              /1초|단위\s*시간|매초/.test(cite.response)
+              /1초|단위\s*시간|매초|초당/.test(cite.response)
                 ? cite.response
                 : response,
             mark: "근거 있음",
@@ -128,20 +132,29 @@ function evaluate(
     // cap at qualitative evidence; never infer a controlled experiment.
     if (id === "resistance" && !uncertain.test(compact(updated))) {
       const pair = updated.match(
-        /(전압[^\n.!?저]{0,14}전류[^\n.!?저]{0,18})[.。\s,]*(저항(?:이랑은?|과는?|에는?|은|이)?\s*(?:반비례|(?:을\s*)?높[이히]면\s*(?:줄어|감소|작아))[^.!?\n]*)/,
+        /(전압[^\n.!?저]{0,18}전류[^\n.!?저]{0,20})[.。\s,]*(저항[^.!?\n]+)/,
       );
       if (
         pair &&
         relationIn(pair[1], "voltage") &&
         !/전류|전압|하지만|반면|오류|틀린/.test(pair[2]) &&
         updated.split("저항").length === 2
-      )
-        return {
-          stage: "설명",
-          response: pair[2],
-          mark: "정성적 근거",
-          note: "앞 구절의 전류를 이어 말한 것으로 보입니다. 전압을 고정했을 때의 관계를 확인하세요.",
-        };
+      ) {
+        const frag = compact(pair[2]);
+        const cond = frag.match(/^저항(?:이랑은?|과는?|에는?|을|를|은|이)?(.+?)(?:면|때|수록)(.+)$/);
+        const inverseDir =
+          cond &&
+          direction(cond[1]) !== 0 &&
+          direction(cond[2]) !== 0 &&
+          direction(cond[1]) !== direction(cond[2]);
+        if (/반비례/.test(frag) || inverseDir)
+          return {
+            stage: "설명",
+            response: pair[2].trim(),
+            mark: "정성적 근거",
+            note: "앞 구절의 전류를 이어 말한 것으로 보입니다. 전압을 고정했을 때의 관계를 확인하세요.",
+          };
+      }
     }
     const claim = relation(scoped, id, obs);
     if (claim) {
@@ -163,6 +176,20 @@ function evaluate(
         return { ...claim, response: cite.response };
       return claim;
     }
+    if (
+      id === "voltage" &&
+      obs.axes.includes("v") &&
+      !uncertain.test(compact(updated)) &&
+      fixed(compact(updated), "voltage") &&
+      /정비례/.test(updated) &&
+      !/반비례/.test(updated)
+    )
+      return {
+        stage: "설명",
+        response: updated.trim(),
+        mark: "근거 있음",
+        note: "측정 기록과 통제 조건을 바탕으로 전압과 전류의 정비례 관계를 설명했습니다.",
+      };
   }
   if (!cite) return missing;
   const s = compact(cite.response);
