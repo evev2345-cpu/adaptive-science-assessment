@@ -246,6 +246,7 @@ test("두 탭 · 모의 Ollama 이력 전송과 재확인 전후 집계 및 실�
       "응답 제출",
       "새 문제로 확인하기",
     );
+    await t.getByText(/학급 세부 지표/).click();
     await expect(t.getByText(/수업 0명 → 재확인 반영 0명/)).toBeVisible();
     await expect(row.locator("td").nth(1)).toContainText("0 → 0명");
     await click(p, "1/4배", "저항이 커질수록 전류가 작아진다");

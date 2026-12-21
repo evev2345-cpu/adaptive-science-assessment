@@ -938,96 +938,6 @@ export function Teacher({
       )}
       {subTab === "analysis" && (
         <>
-          <section className="overview" aria-label="세부 학급 지표">
-            <div className="metrics compact-metrics" aria-live="polite">
-              <div>
-                <h3>
-                  <ListChecks /> 필수 항목 전체 도달
-                </h3>
-                <strong>{after.achieved}명</strong> / 제출자 {a.submitted}명
-                {room.assigned && (
-                  <em>
-                    수업 대비 {delta > 0 ? "+" : ""}
-                    {delta}명
-                  </em>
-                )}
-                <small>
-                  {room.assigned
-                    ? `수업 ${a.achieved}명 → 재확인 반영 ${after.achieved}명`
-                    : `항목마다 근거 ${c.min}개 이상 · 필수 ${c.required.length}개`}
-                </small>
-              </div>
-              <div>
-                <h3>
-                  <MessageCircleQuestion /> 추가 확인 · 판독 불가
-                </h3>
-                <strong>
-                  {total ? Math.round((after.pending * 100) / total) + "%" : "—"}
-                </strong>
-                <small>
-                  제출자의 필수 항목 {total}건 중 {after.pending}건
-                </small>
-              </div>
-              <div>
-                <h3>
-                  <Users /> 설명 제출
-                </h3>
-                <strong>{a.submitted}명</strong> / 전체 {students.length}명
-                <small>
-                  참여 학생 {a.participating}명 · 설명 미제출{" "}
-                  {students.length - a.submitted}명
-                </small>
-              </div>
-            </div>
-            <div className="priority">
-              <div className="row wrap">
-                <b>
-                  {!a.submitted
-                    ? "아직 제출된 설명이 없습니다."
-                    : review
-                      ? "먼저 살펴볼 개념 · " + concepts[focus.id].label
-                      : "제출자 모두 필수 항목에 도달했습니다."}
-                </b>
-                {review > 0 && (
-                  <a href="#feedback">
-                    학급 피드백 검토 <ArrowRight />
-                  </a>
-                )}
-              </div>
-              {review > 0 && (
-                <>
-                  <small>
-                    보충 지도 필요 {focus.support}명 · 오개념 의심{" "}
-                    {focus.suspect}명 · 추가 확인 및 판독 불가 {focus.pending}명
-                  </small>
-                  <div className="links" aria-label="학생별 응답 바로가기">
-                    {toReview.map(({ i, state }) => {
-                      const target = "student-" + i;
-                      return (
-                        <a
-                          key={i}
-                          title="응답 및 진단 이력 보기"
-                          href={"#" + target}
-                          onClick={() => openStudent(i)}
-                        >
-                          {nameOf(i)} · {state}
-                        </a>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-              {!review && (
-                <small>
-                  {!closed
-                    ? "아래에서 단계별 제출 상황을 확인하세요."
-                    : room.assigned
-                      ? "아래에서 보충 과제 제출 현황을 확인하세요."
-                      : "아래에서 보충 과제를 배부할 수 있습니다."}
-                </small>
-              )}
-            </div>
-          </section>
           <section className="lesson">
         <div className="row wrap">
           <h2 className="wrap">
@@ -1390,6 +1300,117 @@ export function Teacher({
             </p>
             변경 즉시 기존 응답에도 적용됩니다.
           </fieldset>
+        </details>
+      </section>
+      <section className="overview" aria-label="세부 학급 지표">
+        <details>
+          <summary>
+            학급 세부 지표 (필수 도달 {after.achieved}/{a.submitted}명 · 미확인{" "}
+            {total ? Math.round((after.pending * 100) / total) + "%" : "—"})
+          </summary>
+          <div className="metrics compact-metrics" aria-live="polite">
+            <div>
+              <h3>
+                <ListChecks /> 필수 항목 전체 도달
+              </h3>
+              <strong>{after.achieved}명</strong> / 제출자 {a.submitted}명
+              {room.assigned && (
+                <em>
+                  수업 대비 {delta > 0 ? "+" : ""}
+                  {delta}명
+                </em>
+              )}
+              <small>
+                {room.assigned
+                  ? `수업 ${a.achieved}명 → 재확인 반영 ${after.achieved}명`
+                  : `항목마다 근거 ${c.min}개 이상 · 필수 ${c.required.length}개`}
+              </small>
+            </div>
+            <div>
+              <h3>
+                <MessageCircleQuestion /> 추가 확인 · 판독 불가
+              </h3>
+              <strong>
+                {total ? Math.round((after.pending * 100) / total) + "%" : "—"}
+              </strong>
+              <small>
+                제출자의 필수 항목 {total}건 중 {after.pending}건
+              </small>
+            </div>
+            <div>
+              <h3>
+                <Users /> 설명 제출
+              </h3>
+              <strong>{a.submitted}명</strong> / 전체 {students.length}명
+              <small>
+                참여 학생 {a.participating}명 · 설명 미제출{" "}
+                {students.length - a.submitted}명
+              </small>
+            </div>
+          </div>
+          <div className="priority">
+            <div className="row wrap">
+              <b>
+                {!a.submitted
+                  ? "아직 제출된 설명이 없습니다."
+                  : review
+                    ? "먼저 살펴볼 개념 · " + concepts[focus.id].label
+                    : "제출자 모두 필수 항목에 도달했습니다."}
+              </b>
+              {review > 0 && (
+                <a href="#feedback">
+                  학급 피드백 검토 <ArrowRight />
+                </a>
+              )}
+            </div>
+            {review > 0 && (
+              <>
+                <small>
+                  보충 지도 필요 {focus.support}명 · 오개념 의심{" "}
+                  {focus.suspect}명 · 추가 확인 및 판독 불가 {focus.pending}명
+                </small>
+                <div className="links" aria-label="학생별 응답 바로가기">
+                  {toReview.map(({ i, state }) => {
+                    const target = "student-" + i;
+                    const prof = studentProfiles[i];
+                    const isAlert =
+                      state === statuses[2] || state === statuses[3];
+                    const label = isAlert
+                      ? state
+                      : prof?.isInProgressOnly
+                        ? "후속 진행 중"
+                        : "판단 보류";
+                    return (
+                      <a
+                        key={i}
+                        className={
+                          isAlert
+                            ? "link-alert"
+                            : prof?.isInProgressOnly
+                              ? "link-progress"
+                              : "link-warn"
+                        }
+                        title="응답 및 진단 이력 보기"
+                        href={"#" + target}
+                        onClick={() => openStudent(i)}
+                      >
+                        {nameOf(i)} · {label}
+                      </a>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            {!review && (
+              <small>
+                {!closed
+                  ? "위에서 단계별 제출 상황을 확인하세요."
+                  : room.assigned
+                    ? "위에서 보충 과제 제출 현황을 확인하세요."
+                    : "위에서 보충 과제를 배부할 수 있습니다."}
+              </small>
+            )}
+          </div>
         </details>
       </section>
       {changes.submitted > 0 && (

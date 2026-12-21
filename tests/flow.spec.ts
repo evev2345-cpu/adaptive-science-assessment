@@ -186,6 +186,7 @@ test("Mock · 후속 한도가 0일 때 저항 보충 후 개념별 표와 전�
     "교사 대시보드",
   );
   await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
+  await page.getByText(/학급 세부 지표/).click();
   const row = page
     .locator("table")
     .first()
@@ -205,6 +206,7 @@ test("교사 요약 · 제출자와 항목 분모, 우선 개념, 응답 및 피
   await page.goto("/");
   await page.getByText("교사 대시보드").click();
   await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
+  await page.getByText(/학급 세부 지표/).click();
   const overview = page.getByRole("region", { name: "세부 학급 지표" });
   await expect(overview).toContainText("아직 제출된 설명이 없습니다.");
   await expect(overview).toContainText("—");
@@ -212,6 +214,7 @@ test("교사 요약 · 제출자와 항목 분모, 우선 개념, 응답 및 피
     .getByLabel("학급", { exact: true })
     .selectOption({ label: "2학년 1반" });
   await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
+  await page.getByText(/학급 세부 지표/).click();
   await expect(overview).toContainText("2명 / 제출자 9명");
   await expect(overview).toContainText("37%");
   await expect(overview).toContainText("필수 항목 27건 중 10건");
@@ -228,6 +231,7 @@ test("교사 요약 · 제출자와 항목 분모, 우선 개념, 응답 및 피
   );
   await expect(page.locator("details[open] summary").first()).toBeInViewport();
   await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
+  await page.getByText(/학급 세부 지표/).click();
   await overview.getByText("학급 피드백 검토").click();
   await expect(page.locator("#feedback")).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
