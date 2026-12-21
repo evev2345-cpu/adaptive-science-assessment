@@ -1,0 +1,285 @@
+import { mock } from "./mock.ts";
+import { useState } from "react";
+import {
+  ArrowRight,
+  Check,
+  ClipboardList,
+  Lightbulb,
+  ChevronRight,
+} from "lucide-react";
+import { phases, next, submit, type Room, type Student } from "./classroom.ts";
+import { concepts, predictions, promptP } from "./content.ts";
+import { bank, type Question } from "./bank.ts";
+import { status, type Evidence } from "./engine.ts";
+export type Props = { s: Student; room: Room; save: () => void };
+function Choices({
+  items,
+  value,
+  onChange,
+}: {
+  items: string[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="choices">
+      {items.map((item) => (
+        <button
+          key={item}
+          aria-pressed={value === item}
+          onClick={() => onChange(item)}
+        >
+          <i />
+          {item}
+        </button>
+      ))}
+    </div>
+  );
+}
+function Quiz({ q, done }: { q: Question; done: (e: Evidence) => void }) {
+  const [a, A] = useState(""),
+    [r, R] = useState("");
+  const order = (x: string, y: string) =>
+    [x, y].sort((a, b) => a.localeCompare(b, "ko")).concat("모르겠다");
+  return (
+    <>
+      <h3>{q.text}</h3>
+      <Choices items={order(q.answer, q.wrong)} value={a} onChange={A} />
+      <h4>그렇게 생각한 이유는 무엇인가요?</h4>
+      <Choices items={order(q.why, q.trap)} value={r} onChange={R} />
+      <button
+        className="primary wide"
+        disabled={!a || !r}
+        onClick={() => done(mock.check(q, a, r))}
+      >
+        응답 제출 <ArrowRight />
+      </button>
+    </>
+  );
+}
+export function Homework({ s, room, save }: Props) {
+  const id = s.target;
+  if (!room.assigned || !id)
+    return (
+      <section>
+        <h2>보충 과제</h2>
+        <p>아직 배부된 과제가 없습니다.</p>
+      </section>
+    );
+  const index = s.practice ? 3 : 2;
+  return (
+    <section className="sheet">
+      <h2>
+        {concepts[id].label} ·{" "}
+        {s.retest
+          ? "과제 완료"
+          : s.reviewed
+            ? "독립 재확인"
+            : s.practice
+              ? "연습 해설"
+              : "보충 연습"}
+      </h2>
+      {s.retest ? (
+        <p>응답이 저장되었습니다. 연습과 재확인 결과는 선생님이 검토합니다.</p>
+      ) : s.practice && !s.reviewed ? (
+        <>
+          <h3>{s.practice.prompt}</h3>
+          <p>나의 응답 · {s.practice.response}</p>
+          <p className="notice">
+            정답 · {bank[id][2].answer}
+            <br />
+            {concepts[id].rule}
+          </p>
+          <button
+            className="primary"
+            onClick={() => {
+              s.reviewed = true;
+              save();
+            }}
+          >
+            새 문제로 확인하기
+          </button>
+        </>
+      ) : (
+        <>
+          {!s.practice && (
+            <details>
+              <summary>힌트 보기</summary>
+              {concepts[id].rule}
+            </details>
+          )}
+          <Quiz
+            key={index}
+            q={bank[id][index]}
+            done={(e) => {
+              if (s.practice) s.retest = e;
+              else s.practice = e;
+              save();
+            }}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+export function Worksheet({ s, room, save }: Props) {
+  const k = s.step,
+    q = next(s, room.config),
+    closed = room.phase === 4;
+  const advance = () => {
+    if (k === 2) submit(s);
+    else s.step++;
+    save();
+  };
+  return (
+    <section className="sheet">
+      <div className="row">
+        <h2>
+          <ClipboardList /> 탐구 활동지
+        </h2>
+        <small>
+          {closed ? "수업 종료" : k === 3 ? "후속 진단" : `STEP 0${k + 1} / 03`}
+        </small>
+      </div>
+      <div className="steps">
+        {phases.slice(0, 3).map((t, i) => (
+          <div key={i} className={k === i ? "now" : k > i ? "done" : ""}>
+            <b>{k > i ? <Check size={16} /> : "POE"[i]}</b>
+            {t}
+            {i < 2 && <ChevronRight size={16} />}
+          </div>
+        ))}
+      </div>
+      {(closed || k === 3) && (
+        <small>테스트용 Mock AI · 실제 이해도 판정에 사용할 수 없습니다.</small>
+      )}
+      {closed || (k === 3 && !q) ? (
+        <>
+          <h3>{closed ? "수업이 종료되었습니다." : "활동을 마쳤습니다."}</h3>
+          {k === 3 ? (
+            <>
+              {room.config.required.map((id) => (
+                <p className="row" key={id}>
+                  {concepts[id].label}
+                  <b>{status(s.log, id, room.config.min, closed)}</b>
+                </p>
+              ))}
+            </>
+          ) : (
+            <p>미제출 상태로 저장되었습니다.</p>
+          )}
+        </>
+      ) : k > room.phase ? (
+        <p>선생님이 다음 단계를 열 때까지 기다려 주세요.</p>
+      ) : k === 3 && q ? (
+        <>
+          <em>추가 확인 · {concepts[q.id].label}</em>
+          <Quiz
+            key={q.text}
+            q={q}
+            done={(e) => {
+              s.log.push(e);
+              save();
+            }}
+          />
+        </>
+      ) : (
+        <>
+          {k === 0 ? (
+            <>
+              <h3>{promptP}</h3>
+              <Choices
+                items={predictions}
+                value={s.choice}
+                onChange={(v) => {
+                  s.choice = v;
+                  save();
+                }}
+              />
+              <h4>그렇게 예측한 이유는 무엇인가요?</h4>
+            </>
+          ) : (
+            <>
+              <p className="notice">
+                나의 예측 · {s.choice}
+                <br />
+                {s.reason}
+              </p>
+              {k === 1 ? (
+                <>
+                  <h3>전압을 바꾸고 전류를 관찰해 보세요.</h3>
+                  <p>
+                    저항을 6 Ω으로 고정하고 두 조건에서 측정값을 기록하세요.
+                  </p>
+                  {[3, 6].map((v) => (
+                    <p className="row" key={v}>
+                      {v} V · 6 Ω{" "}
+                      <b>
+                        {s.rows.some((p) => p.v === v && p.r === 6)
+                          ? "기록 완료"
+                          : "기록 대기"}
+                      </b>
+                    </p>
+                  ))}
+                  <div className="tip">
+                    <Lightbulb />
+                    자물쇠를 누르면 해당 값을 고정할 수 있어요.
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3>예측과 관찰 결과를 비교해 보세요.</h3>
+                  <p>
+                    측정한 전압과 전류를 단위와 함께 쓰고, 두 값의 관계를
+                    설명하세요. 저항만 높이면 전류는 어떻게 될까요?
+                  </p>
+                </>
+              )}
+            </>
+          )}
+          {k !== 1 && (
+            <>
+              <textarea
+                aria-label={k ? "설명" : "예측 이유"}
+                value={k ? s.explain : s.reason}
+                maxLength={500}
+                placeholder={
+                  k
+                    ? "관찰한 수치와 설명을 적어 주세요."
+                    : "생각한 이유를 자유롭게 적어 보세요."
+                }
+                onChange={(e) => {
+                  if (k) s.explain = e.target.value;
+                  else s.reason = e.target.value;
+                  save();
+                }}
+              />
+              <small className="counter">
+                {(k ? s.explain : s.reason).length} / 500
+              </small>
+            </>
+          )}
+          <button
+            className="wide primary"
+            disabled={
+              k === 0
+                ? !s.choice || !s.reason.trim()
+                : k === 1
+                  ? ![3, 6].every((v) =>
+                      s.rows.some((p) => p.v === v && p.r === 6),
+                    )
+                  : !s.explain.trim()
+            }
+            onClick={advance}
+          >
+            {["관찰 단계로 이동", "설명 단계로 이동", "활동지 제출"][k]}
+            <ArrowRight />
+          </button>
+        </>
+      )}
+      {room.feedback && (
+        <p className="notice">선생님 피드백 · {room.feedback}</p>
+      )}
+    </section>
+  );
+}
