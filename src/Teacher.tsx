@@ -399,7 +399,14 @@ export function Teacher({
             !isCompetitionDemoRoom(room.name) &&
             selectRoom &&
             (activeDemoIdx >= 0 || closedDemoIdx >= 0) && (
-              <div className="row wrap" style={{ marginBottom: "8px" }}>
+              <div
+                className="row wrap"
+                style={{
+                  marginBottom: "8px",
+                  justifyContent: "flex-start",
+                  gap: "8px",
+                }}
+              >
                 <small>시연 학급 바로 보기:</small>
                 {activeDemoIdx >= 0 && (
                   <button
