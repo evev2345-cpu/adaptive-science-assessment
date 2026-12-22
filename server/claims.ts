@@ -115,10 +115,13 @@ export function dataConflict(q: Question, text: string) {
     const s = compact(line);
     if (/^[ABC,·]+$/i.test(s)) continue;
     if (points.length === 3) {
-      const pairs = [...s.matchAll(/([ABC])(?:랑|하고|와|과|,|·|및)?([ABC])/gi)];
+      const pairs = [
+        ...s.matchAll(/([ABC])(?:랑|하고|와|과|,|·|및)?([ABC])/gi),
+      ];
       for (const [i, p] of pairs.entries()) {
         const tail = s.slice(p.index! + p[0].length, pairs[i + 1]?.index);
-        if (/제외|빼야|빼고|안돼|안되|부적절|못해|말고|대신/.test(tail)) continue;
+        if (/제외|빼야|빼고|안돼|안되|부적절|못해|말고|대신/.test(tail))
+          continue;
         const [a, b] = [p[1], p[2]].map((letter) =>
           points.find((x) => x[1] === letter.toUpperCase())!,
         );
@@ -196,7 +199,9 @@ export function substitution(q: Question, s: string) {
       const allowed =
         unit === "초"
           ? n === 1 || n === b || (hasBasePair && proportionalSteps.includes(n))
-          : n === a || n === a / b || (hasBasePair && proportionalSteps.includes(n));
+          : n === a ||
+            n === a / b ||
+            (hasBasePair && proportionalSteps.includes(n));
       if (!allowed) return "conditions";
     } else if (
       !charge &&
@@ -205,4 +210,28 @@ export function substitution(q: Question, s: string) {
     )
       return "conditions";
   }
+}
+
+// Scope a resolved question without treating a past question as a past misconception.
+// Never discard a preceding independent assertion. Keep the original response for audit.
+export function currentDirection(text: string) {
+  const prior =
+    /^(?:처음(?:에는|엔)?|아까는?|전에는|예전에는)?[^.!?。\n]{0,100}?(?:헷갈렸|헷갈리|헷깔렸|몰랐|혼란스러웠)(?:지만|는데|다가|다[.。])\s*[,，]?\s*(?:지금은|이제는?|실험해보니|알고보니)?\s*/;
+  const tail = text.replace(prior, "").trim();
+  if (tail && tail !== text && /전류|저항|전압|비례|절반|배/.test(tail))
+    return tail;
+  return text;
+}
+
+// A direction embedded in a question is not an assertion about the circuit.
+export function unresolvedDirection(compacted: string) {
+  const question =
+    /(?:커지|작아지|줄어드|늘어나|줄|늘|세지|약해지|증가하|감소하|흐르|떨어지|올라가|내려가|변하|비례하)(?:는지|는건지|는건가|나요|는가|는걸까)|(?:커질|작아질|늘어날|늘|줄|줄어들|감소할|증가할|될|흐를)까|(?:늘|줄)지|(?:그대로|절반|배|비례)인(?:지|가)/;
+  const doubt =
+    /헷[갈깔]|혼란스|혼동|확신(?:이|은)?없|잘모르|모르겠|모름|불확실/;
+  const assertion = compacted.replace(
+    /(?:어떻게)?변하는지(?:실험해|측정해|관찰해|확인해)보니/g,
+    "",
+  );
+  return doubt.test(assertion) || question.test(assertion);
 }
