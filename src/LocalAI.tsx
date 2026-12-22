@@ -3,13 +3,36 @@ import type { Room, Student } from "./classroom.ts";
 import { ids, concepts, predictions } from "./content.ts";
 import { rubricRevision, type Evidence, type Poe } from "./engine.ts";
 export async function request(path: string, body?: object) {
-  const res = await fetch("/api/local/" + path, {
-    method: body ? "POST" : "GET",
-    headers: { "X-Science-Lab": "1", "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const result = await res.json();
-  if (!res.ok) throw new Error(result.error || "진단 실패");
+  let res: Response;
+  try {
+    res = await fetch("/api/local/" + path, {
+      method: body ? "POST" : "GET",
+      headers: { "X-Science-Lab": "1", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error(
+      "AI 서버에 연결할 수 없습니다. 서버 실행 상태나 네트워크를 확인하거나 테스트용 Mock AI로 전환해 주세요.",
+    );
+  }
+  const text = await res.text();
+  let result: any;
+  try {
+    result = text ? JSON.parse(text) : undefined;
+  } catch {
+    result = undefined;
+  }
+  if (!res.ok) {
+    throw new Error(
+      result?.error ||
+        "AI 서버 응답을 확인할 수 없습니다. 연결 상태를 확인하거나 테스트용 Mock AI로 전환해 주세요.",
+    );
+  }
+  if (result === undefined) {
+    throw new Error(
+      "AI 서버 응답 형식이 올바르지 않습니다. 테스트용 Mock AI로 전환해 체험할 수 있습니다.",
+    );
+  }
   return result;
 }
 export function analyze(
@@ -145,7 +168,21 @@ export function LocalSettings({
         </div>
       </div>
       {error ? (
-        <p role="alert">{error}</p>
+        <div role="alert" className="row wrap">
+          <span>{error}</span>
+          {room.model && (
+            <button
+              type="button"
+              className="pale compact-btn"
+              onClick={() => {
+                room.model = undefined;
+                save();
+              }}
+            >
+              테스트용 Mock AI로 전환
+            </button>
+          )}
+        </div>
       ) : (
         models.length > 0 && (
           <p role="status">

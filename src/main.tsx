@@ -287,6 +287,14 @@ function App() {
               {...props}
               rooms={rooms}
               resetDemo={isCompetitionDemoRoom(room.name) ? resetDemo : undefined}
+              selectRoom={(roomIndex) => {
+                G(roomIndex);
+                I(0);
+              }}
+              openLiveStudent={() => {
+                I(0);
+                M(0);
+              }}
             />
           ) : mode === 1 ? (
             <Homework {...props} />

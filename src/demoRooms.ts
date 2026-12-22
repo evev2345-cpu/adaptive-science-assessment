@@ -284,19 +284,24 @@ export function makeCompetitionClosedRoom(): Room {
   const practiceQ = bank.resistance[2];
   const retestQ = bank.resistance[3];
 
-  // 학생 01: 힌트 연습 성공 + 독립 재확인 성공 -> 독립 적용 확인
+  // 학생 01: 힌트 연습 성공 -> 해설 확인(reviewed) -> 독립 재확인 성공 -> 독립 적용 확인
   students[0].practice = mock.check(practiceQ, practiceQ.answer, practiceQ.why);
+  students[0].reviewed = true;
   students[0].retest = mock.check(retestQ, retestQ.answer, retestQ.why);
 
-  // 학생 03: 수업 중 교정 후 독립 재확인에서 다시 오개념 -> 오개념 재발
+  // 학생 03: 수업 중 교정 -> 보충 복습 연습(practice) 및 해설 확인(reviewed) -> 독립 재확인에서 다시 오개념 -> 오개념 재발
+  students[2].practice = mock.check(practiceQ, practiceQ.answer, practiceQ.why);
+  students[2].reviewed = true;
   students[2].retest = mock.check(retestQ, retestQ.wrong, retestQ.trap);
 
-  // 학생 04: 힌트 연습 성공, 독립 재확인에서 다시 오개념 -> 힌트 연습 성공 후 재확인 실패(오개념 재관찰)
+  // 학생 04: 힌트 연습 성공 -> 해설 확인(reviewed) -> 독립 재확인에서 다시 오개념 -> 힌트 연습 성공 후 재확인 실패(오개념 재관찰)
   students[3].practice = mock.check(practiceQ, practiceQ.answer, practiceQ.why);
+  students[3].reviewed = true;
   students[3].retest = mock.check(retestQ, retestQ.wrong, retestQ.trap);
 
-  // 학생 05: 힌트 연습 성공, 독립 재확인 근거 부족 -> 교정 근거 미확인
+  // 학생 05: 힌트 연습 성공 -> 해설 확인(reviewed) -> 독립 재확인 근거 부족 -> 교정 근거 미확인
   students[4].practice = mock.check(practiceQ, practiceQ.answer, practiceQ.why);
+  students[4].reviewed = true;
   students[4].retest = mock.check(retestQ, "모르겠다", "모르겠다");
 
   return room;

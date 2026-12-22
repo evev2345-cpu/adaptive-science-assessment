@@ -9,10 +9,12 @@ test("공모전 13단계 시연 흐름 · 실시간 POE 개념 수정, 교사 �
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
 
-  // 1. 시연 학급(수업 중) 선택 및 학생 01 확인
-  await page
-    .getByLabel("학급", { exact: true })
-    .selectOption({ label: DEMO_ACTIVE_ROOM });
+  // 1. 심사위원 첫 진입 동선: 기본 빈 학급(2학년 2반) 교사 화면에서 1클릭으로 시연 학급 -> 학생 01 실시간 체험 진입
+  await page.getByRole("button", { name: "교사 대시보드" }).click();
+  await page.getByRole("button", { name: DEMO_ACTIVE_ROOM }).click();
+  await expect(page.getByText("가상 시연 데이터")).toBeVisible();
+  await page.getByRole("button", { name: "학생 01 실시간 체험" }).click();
+  await expect(page.getByLabel("학급", { exact: true })).toHaveValue("2");
   await expect(page.getByLabel("학생", { exact: true })).toHaveValue("0");
 
   // 2. 학생 01 예측 작성
@@ -55,7 +57,7 @@ test("공모전 13단계 시연 흐름 · 실시간 POE 개념 수정, 교사 �
   await expect(
     page.getByRole("button", { name: "시연 학급 초기화" }),
   ).toBeVisible();
-  await page.getByText(/학생 01/).first().click();
+  await page.locator(".student-list summary", { hasText: "학생 01" }).click();
   await expect(page.getByLabel("선택 학생 상세 진단")).toContainText("개념 수정");
 
   // 9. 학급 분석 탭에서 공통 오개념 브리핑 확인 (학생 01 수정 후에도 3명 유지)
@@ -94,10 +96,8 @@ test("공모전 13단계 시연 흐름 · 실시간 POE 개념 수정, 교사 �
   await briefing.getByRole("button", { name: "AI 발문 추천" }).click();
   await expect(briefing).toContainText("gemma4:e4b 선택 · 대안 질문");
 
-  // 12. 종료 학급(시연 · 종료·과제)에서 독립 적용 및 오개념 재발 확인
-  await page
-    .getByLabel("학급", { exact: true })
-    .selectOption({ label: DEMO_CLOSED_ROOM });
+  // 12. 종료 학급(시연 · 종료·과제) 1클릭 전환 및 독립 적용·오개념 재발·과제 이력 확인
+  await page.getByRole("button", { name: "종료·과제 학급 보기" }).click();
   await page.getByRole("tab", { name: /학생 확인/ }).click();
   await expect(page.getByText(/오개념 재발/).first()).toBeVisible();
   await expect(page.getByText(/독립 적용 확인/).first()).toBeVisible();
@@ -110,7 +110,13 @@ test("공모전 13단계 시연 흐름 · 실시간 POE 개념 수정, 교사 �
     "교정 여부를 확인할 근거가 부족합니다",
   );
 
-  // 13. 시연 학급 초기화 (기존 2학년 1반 보존 + 취소 시 유지 + 확인 시 복원)
+  // 13. 시연 학급 초기화 (기존 2학년 1반 수정 데이터 보존 + 취소 시 유지 + 확인 시 복원)
+  await page.evaluate(() => {
+    const rooms = JSON.parse(localStorage.getItem("science.demo.v2")!);
+    rooms[1].students[0].reason = "기존 2학년 1반 보호 확인";
+    localStorage.setItem("science.demo.v2", JSON.stringify(rooms));
+    window.dispatchEvent(new Event("storage"));
+  });
   await page
     .getByLabel("학급", { exact: true })
     .selectOption({ label: "2학년 1반" });
@@ -131,4 +137,27 @@ test("공모전 13단계 시연 흐름 · 실시간 POE 개념 수정, 교사 �
   // 복원 후 학생 01이 다시 미제출로 돌아가 제출자 10명, 연결된 모델명은 유지
   await expect(page.getByText(/참여 현황/).locator("..")).toContainText("10명");
   await expect(page.getByText("gemma4:e4b").first()).toBeVisible();
+
+  // 기존 2학년 1반 데이터 무손실 확인
+  const preserved = await page.evaluate(() => {
+    const rooms = JSON.parse(localStorage.getItem("science.demo.v2")!);
+    return rooms[1].students[0].reason;
+  });
+  expect(preserved).toBe("기존 2학년 1반 보호 확인");
+
+  // 14. 외부/로컬 API 연결 실패(HTML 404 등) 시 친절한 한글 안내 및 Mock AI 전환 복구
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
+  await page.route("**/api/local/models", async (route) => {
+    await route.fulfill({
+      status: 404,
+      contentType: "text/html",
+      body: "<!doctype html><html><body>Not Found</body></html>",
+    });
+  });
+  await page.getByRole("button", { name: "Ollama 모델 찾기" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "AI 서버 응답을 확인할 수 없습니다",
+  );
+  await page.getByRole("button", { name: "테스트용 Mock AI로 전환" }).click();
+  await expect(page.getByLabel("서술형 진단 모델")).toHaveValue("");
 });

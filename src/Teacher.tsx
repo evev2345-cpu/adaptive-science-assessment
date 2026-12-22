@@ -6,7 +6,11 @@ import {
 } from "lucide-react";
 import { LearningRecord } from "./LearningRecord.tsx";
 import { ClassBriefing } from "./ClassBriefing.tsx";
-import { isCompetitionDemoRoom } from "./demoRooms.ts";
+import {
+  DEMO_ACTIVE_ROOM,
+  DEMO_CLOSED_ROOM,
+  isCompetitionDemoRoom,
+} from "./demoRooms.ts";
 import { buildTeacherOverview } from "./teacherOverview.ts";
 import { LocalSettings } from "./LocalAI.tsx";
 import { useEffect, useRef, useState } from "react";
@@ -117,9 +121,18 @@ export function Teacher({
   rooms,
   diagnose,
   resetDemo,
-}: Props & { rooms: Room[]; resetDemo?: () => void }) {
+  selectRoom,
+  openLiveStudent,
+}: Props & {
+  rooms: Room[];
+  resetDemo?: () => void;
+  selectRoom?: (index: number) => void;
+  openLiveStudent?: () => void;
+}) {
   const { students, config: c, phase } = room,
     closed = phase === 4;
+  const activeDemoIdx = rooms.findIndex((r) => r.name === DEMO_ACTIVE_ROOM);
+  const closedDemoIdx = rooms.findIndex((r) => r.name === DEMO_CLOSED_ROOM);
   const a = summary(room),
     after = summary(room, true);
   const { count, remaining } = stageProgress(room);
@@ -311,6 +324,38 @@ export function Teacher({
                 보충 과제 배부 →
               </button>
             )}
+            {isCompetitionDemoRoom(room.name) &&
+              room.name === DEMO_ACTIVE_ROOM &&
+              openLiveStudent && (
+                <button
+                  type="button"
+                  className="pale compact-btn"
+                  onClick={openLiveStudent}
+                >
+                  학생 01 실시간 체험
+                </button>
+              )}
+            {isCompetitionDemoRoom(room.name) &&
+              selectRoom &&
+              (room.name === DEMO_ACTIVE_ROOM
+                ? closedDemoIdx >= 0 && (
+                    <button
+                      type="button"
+                      className="pale compact-btn"
+                      onClick={() => selectRoom(closedDemoIdx)}
+                    >
+                      종료·과제 학급 보기
+                    </button>
+                  )
+                : activeDemoIdx >= 0 && (
+                    <button
+                      type="button"
+                      className="pale compact-btn"
+                      onClick={() => selectRoom(activeDemoIdx)}
+                    >
+                      수업 중 학급 보기
+                    </button>
+                  ))}
             {resetDemo && (
               <button
                 type="button"
@@ -350,6 +395,32 @@ export function Teacher({
             </span>
           </div>
           <p className="briefing-line">{classBriefingText}</p>
+          {a.submitted === 0 &&
+            !isCompetitionDemoRoom(room.name) &&
+            selectRoom &&
+            (activeDemoIdx >= 0 || closedDemoIdx >= 0) && (
+              <div className="row wrap" style={{ marginBottom: "8px" }}>
+                <small>시연 학급 바로 보기:</small>
+                {activeDemoIdx >= 0 && (
+                  <button
+                    type="button"
+                    className="pale compact-btn"
+                    onClick={() => selectRoom(activeDemoIdx)}
+                  >
+                    {DEMO_ACTIVE_ROOM}
+                  </button>
+                )}
+                {closedDemoIdx >= 0 && (
+                  <button
+                    type="button"
+                    className="pale compact-btn"
+                    onClick={() => selectRoom(closedDemoIdx)}
+                  >
+                    {DEMO_CLOSED_ROOM}
+                  </button>
+                )}
+              </div>
+            )}
           <div
             className="progress-bar-track"
             role="img"

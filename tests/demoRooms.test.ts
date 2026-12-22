@@ -113,6 +113,19 @@ test("공모전 시연 학급 B(종료·과제) · 7상태와 힌트 연습 성�
   assert.equal(room.students[4].practice?.mark, "근거 있음");
   assert.equal(room.students[4].retest?.mark, "근거 부족");
 
+  // 실제 과제 수행 순서 일관성: 독립 재확인(retest)이 있는 학생(01·03·04·05)은 모두 practice 및 reviewed=true를 거침
+  for (const idx of [0, 2, 3, 4]) {
+    assert.ok(room.students[idx].practice, `학생 ${idx + 1} practice 누락`);
+    assert.equal(room.students[idx].reviewed, true, `학생 ${idx + 1} reviewed 누락`);
+    assert.ok(room.students[idx].retest, `학생 ${idx + 1} retest 누락`);
+  }
+  for (const s of room.students) {
+    if (s.retest) {
+      assert.ok(s.practice, "practice 없이 retest만 존재할 수 없음");
+      assert.equal(s.reviewed, true, "reviewed=true 없이 retest만 존재할 수 없음");
+    }
+  }
+
   assert.equal(br.lead, "R");
   assert.equal(br.groups.R.length, 3);
   assert.equal(br.unresolved, 1);
