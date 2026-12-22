@@ -1,8 +1,86 @@
 import { useEffect, useState } from "react";
 import type { Room, Student } from "./classroom.ts";
 import { ids, concepts, predictions } from "./content.ts";
-import { rubricRevision, type Evidence, type Poe } from "./engine.ts";
-export async function request(path: string, body?: object) {
+import {
+  rubricRevision,
+  type Evidence,
+  type Mark,
+  type Poe,
+} from "./engine.ts";
+import type { Attempt } from "./attempt.ts";
+
+export type Audience = "student" | "teacher";
+
+const validMarks = new Set<Mark>([
+  "정성적 근거",
+  "근거 있음",
+  "근거 부족",
+  "계산 실수",
+  "개념 오류 의심",
+  "판독 불가",
+]);
+
+export function isEvidence(value: unknown): value is Evidence {
+  if (!value || typeof value !== "object") return false;
+  const e = value as Record<string, unknown>;
+  return (
+    typeof e.id === "string" &&
+    (ids as readonly string[]).includes(e.id) &&
+    typeof e.mark === "string" &&
+    validMarks.has(e.mark as Mark) &&
+    typeof e.prompt === "string" &&
+    typeof e.response === "string" &&
+    (e.correct === null || typeof e.correct === "boolean")
+  );
+}
+
+export function isDiagnosisLog(value: unknown): value is Evidence[] {
+  if (!Array.isArray(value) || value.length !== ids.length) return false;
+  if (!value.every(isEvidence)) return false;
+  const seen = new Set(value.map((e) => e.id));
+  return ids.every((id) => seen.has(id));
+}
+
+const unsafeInternalPattern =
+  /econnrefused|etimedout|enotfound|fetch failed|syntaxerror|typeerror|referenceerror|stack|traceback|exception|upstream|internal|secret|api[_ -]?key|token|bearer|sql|http:\/\/|https:\/\/|127\.0\.0\.1|localhost:\d+/i;
+
+function isSafeTeacherMessage(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 120) return false;
+  if (!/[가-힣]/.test(trimmed)) return false;
+  if (unsafeInternalPattern.test(trimmed)) return false;
+  return true;
+}
+
+export function formatApiError(
+  status: number,
+  rawError: unknown,
+  audience: Audience,
+): string {
+  const code = status >= 500 ? ` (${status})` : "";
+  if (isSafeTeacherMessage(rawError)) {
+    return audience === "student"
+      ? `${rawError.trim()} 잠시 후 다시 제출하거나 선생님께 문의해 주세요.`
+      : rawError.trim();
+  }
+  if (audience === "student") {
+    return `AI 응답을 확인할 수 없습니다${code}. 잠시 후 다시 제출하거나 선생님께 문의해 주세요.`;
+  }
+  return `AI 서버 응답을 확인할 수 없습니다${code}. 연결 상태를 확인하거나 테스트용 Mock AI로 전환해 주세요.`;
+}
+
+function invalidShapeMessage(audience: Audience): string {
+  return audience === "student"
+    ? "AI 응답 형식을 확인할 수 없습니다. 잠시 후 다시 제출하거나 선생님께 문의해 주세요."
+    : "AI 서버 응답 형식이 올바르지 않습니다. 연결 상태를 확인하거나 테스트용 Mock AI로 전환해 주세요.";
+}
+
+export async function request(
+  path: string,
+  body?: object,
+  audience: Audience = "teacher",
+) {
   let res: Response;
   try {
     res = await fetch("/api/local/" + path, {
@@ -12,40 +90,63 @@ export async function request(path: string, body?: object) {
     });
   } catch {
     throw new Error(
-      "AI 서버에 연결할 수 없습니다. 서버 실행 상태나 네트워크를 확인하거나 테스트용 Mock AI로 전환해 주세요.",
+      audience === "student"
+        ? "AI 응답을 확인할 수 없습니다. 잠시 후 다시 제출하거나 선생님께 문의해 주세요."
+        : "AI 서버에 연결할 수 없습니다. 서버 실행 상태나 네트워크를 확인하거나 테스트용 Mock AI로 전환해 주세요.",
     );
   }
   const text = await res.text();
-  let result: any;
+  let result: unknown;
   try {
     result = text ? JSON.parse(text) : undefined;
   } catch {
     result = undefined;
   }
   if (!res.ok) {
-    throw new Error(
-      result?.error ||
-        "AI 서버 응답을 확인할 수 없습니다. 연결 상태를 확인하거나 테스트용 Mock AI로 전환해 주세요.",
-    );
+    const rawError =
+      result && typeof result === "object"
+        ? (result as { error?: unknown }).error
+        : undefined;
+    throw new Error(formatApiError(res.status, rawError, audience));
   }
-  if (result === undefined) {
-    throw new Error(
-      "AI 서버 응답 형식이 올바르지 않습니다. 테스트용 Mock AI로 전환해 체험할 수 있습니다.",
-    );
+  if (result === undefined || result === null) {
+    throw new Error(invalidShapeMessage(audience));
   }
   return result;
 }
-export function analyze(
+
+export async function analyze(
   model: string,
   { choice, reason, rows, explain }: Poe,
+  audience: Audience = "teacher",
 ): Promise<Evidence[]> {
   const unique = [
     ...new Map(rows.map(({ v, r }) => [v + "-" + r, { v, r }])).values(),
   ];
-  return request("diagnose", {
-    model,
-    input: { choice, reason, explain, rows: unique },
-  });
+  const result = await request(
+    "diagnose",
+    {
+      model,
+      input: { choice, reason, explain, rows: unique },
+    },
+    audience,
+  );
+  if (!isDiagnosisLog(result)) {
+    throw new Error(invalidShapeMessage(audience));
+  }
+  return result;
+}
+
+export async function checkAttemptApi(
+  model: string,
+  input: Attempt,
+  audience: Audience = "student",
+): Promise<Evidence> {
+  const result = await request("check", { model, input }, audience);
+  if (!isEvidence(result)) {
+    throw new Error(invalidShapeMessage(audience));
+  }
+  return result;
 }
 export function useTask() {
   const [busy, B] = useState(false),
@@ -154,7 +255,16 @@ export function LocalSettings({
             disabled={busy}
             onClick={() =>
               run(async () => {
-                const list: string[] = await request("models");
+                const raw = await request("models", undefined, "teacher");
+                if (
+                  !Array.isArray(raw) ||
+                  !raw.every((m) => typeof m === "string")
+                ) {
+                  throw Error(
+                    "AI 모델 목록 형식이 올바르지 않습니다. 연결 상태를 확인하거나 테스트용 Mock AI로 전환해 주세요.",
+                  );
+                }
+                const list: string[] = raw;
                 set(list);
                 if (!list.length)
                   throw Error(

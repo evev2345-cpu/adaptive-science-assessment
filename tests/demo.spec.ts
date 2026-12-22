@@ -161,3 +161,142 @@ test("공모전 13단계 시연 흐름 · 실시간 POE 개념 수정, 교사 �
   await page.getByRole("button", { name: "테스트용 Mock AI로 전환" }).click();
   await expect(page.getByLabel("서술형 진단 모델")).toHaveValue("");
 });
+
+test("API 실패 방어 회귀 · P0(200 null/빈배열), P1(503 내부 문자열 차단), P2(학생·교사 역할별 안내)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+
+  await page
+    .getByLabel("학급", { exact: true })
+    .selectOption({ label: DEMO_ACTIVE_ROOM });
+
+  // 학생 01: 예측·관찰 완료 후 설명 단계 진입 (이 과정에서 localStorage 초기화)
+  await click("두 배가 된다");
+  await page.getByLabel("예측 이유").fill("전압이 2배면 전류도 2배");
+  await click("예측 제출");
+  await click("저항 고정");
+  await click("측정값 기록");
+  for (let i = 0; i < 3; i++)
+    await page.getByRole("slider", { name: "전압" }).press("ArrowRight");
+  await click("측정값 기록");
+  await click("관찰 기록 제출");
+
+  // 시연 학급 A에 로컬 모델 연결
+  await page.evaluate((roomName) => {
+    const rooms = JSON.parse(localStorage.getItem("science.demo.v2")!);
+    const target = rooms.find((r: { name: string }) => r.name === roomName);
+    target.model = "gemma4:e4b";
+    localStorage.setItem("science.demo.v2", JSON.stringify(rooms));
+    window.dispatchEvent(new Event("storage"));
+  }, DEMO_ACTIVE_ROOM);
+
+  await page
+    .getByLabel("설명", { exact: true })
+    .fill("전압이 2배면 전류도 2배다. 저항이 커지면 전류도 커진다.");
+
+  // P0-A + P1 + P2: /diagnose가 HTTP 200 + null 반환 -> iterable 오류·저장·Mock AI 안내 모두 없어야 함
+  await page.route("**/api/local/diagnose", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: "null",
+    });
+  });
+  await click("설명 제출");
+  const alert = page.getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(alert).not.toContainText("iterable");
+  await expect(alert).not.toContainText("Mock AI");
+  await expect(alert).toContainText("선생님께 문의");
+  let s0 = await page.evaluate((roomName) => {
+    const rooms = JSON.parse(localStorage.getItem("science.demo.v2")!);
+    return rooms.find((r: { name: string }) => r.name === roomName).students[0];
+  }, DEMO_ACTIVE_ROOM);
+  expect(s0.step).toBe(2);
+  expect(s0.log).toHaveLength(0);
+
+  // P0-B: /diagnose가 HTTP 200 + [] 반환 -> 빈 log로 제출 완료 처리되면 안 됨
+  await page.unroute("**/api/local/diagnose");
+  await page.route("**/api/local/diagnose", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: "[]",
+    });
+  });
+  await click("설명 제출");
+  await expect(alert).toContainText("선생님께 문의");
+  s0 = await page.evaluate((roomName) => {
+    const rooms = JSON.parse(localStorage.getItem("science.demo.v2")!);
+    return rooms.find((r: { name: string }) => r.name === roomName).students[0];
+  }, DEMO_ACTIVE_ROOM);
+  expect(s0.step).toBe(2);
+  expect(s0.log).toHaveLength(0);
+
+  // P1: /diagnose가 HTTP 503 + 내부 문자열 JSON 반환 -> 내부 오류 원문 노출 금지
+  await page.unroute("**/api/local/diagnose");
+  await page.route("**/api/local/diagnose", async (route) => {
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "ECONNREFUSED 127.0.0.1:11434 upstream secret_token_xyz",
+      }),
+    });
+  });
+  await click("설명 제출");
+  await expect(alert).toContainText("503");
+  await expect(alert).not.toContainText("ECONNREFUSED");
+  await expect(alert).not.toContainText("secret_token_xyz");
+  await expect(alert).not.toContainText("Mock AI");
+  await expect(alert).toContainText("선생님께 문의");
+
+  // P0-C: 학생 04 후속 문항에서 /check가 HTTP 200 + null 반환 -> 흰 화면 및 null 저장 방지
+  await page.getByLabel("학생", { exact: true }).selectOption("3");
+  await page.route("**/api/local/check", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: "null",
+    });
+  });
+  await click("절반");
+  await click("저항이 커질수록 전류가 작아진다");
+  await click("응답 제출");
+  await expect(page.getByRole("alert")).toContainText("선생님께 문의");
+  await expect(page.getByRole("alert")).not.toContainText("Mock AI");
+  // 화면이 깨지지 않고(흰 화면 아님) log에 null이 들어가지 않았는지 확인
+  await expect(page.getByRole("button", { name: "응답 제출" })).toBeVisible();
+  const s3LogHasNull = await page.evaluate((roomName) => {
+    const rooms = JSON.parse(localStorage.getItem("science.demo.v2")!);
+    const log = rooms.find((r: { name: string }) => r.name === roomName)
+      .students[3].log;
+    return log.some((item: unknown) => item === null || item === undefined);
+  }, DEMO_ACTIVE_ROOM);
+  expect(s3LogHasNull).toBe(false);
+
+  // 교사 화면: 503 내부 문자열 차단 + Mock AI 전환 안내 확인
+  await page.getByRole("button", { name: "교사 대시보드" }).click();
+  await page.getByRole("tab", { name: "학급 분석 · 수업 설정" }).click();
+  await page.route("**/api/local/models", async (route) => {
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "Upstream internal exception: api_key=sk-live-secret",
+      }),
+    });
+  });
+  await page.getByRole("button", { name: "Ollama 모델 찾기" }).click();
+  const teacherAlert = page.getByRole("alert");
+  await expect(teacherAlert).toContainText("503");
+  await expect(teacherAlert).not.toContainText("sk-live-secret");
+  await expect(teacherAlert).not.toContainText("Upstream");
+  await expect(
+    page.getByRole("button", { name: "테스트용 Mock AI로 전환" }),
+  ).toBeVisible();
+});

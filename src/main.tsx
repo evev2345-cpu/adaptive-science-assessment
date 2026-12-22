@@ -14,7 +14,12 @@ import "./style.css";
 import { mock } from "./mock.ts";
 import type { Attempt } from "./attempt.ts";
 import type { Evidence } from "./engine.ts";
-import { analyze, request } from "./LocalAI.tsx";
+import {
+  analyze,
+  checkAttemptApi,
+  isDiagnosisLog,
+  isEvidence,
+} from "./LocalAI.tsx";
 import { unit, ids } from "./content.ts";
 import { makeRoom, type Student, type Room } from "./classroom.ts";
 import {
@@ -149,11 +154,19 @@ function App() {
     )
       throw Error("수업 또는 답안이 변경되어 요청을 건너뛰었습니다.");
     setPending((n) => n + 1);
+    const audience = mode === 2 ? "teacher" : "student";
     let evidence: Evidence[];
     try {
-      evidence = await analyze(model, student);
+      evidence = await analyze(model, student, audience);
     } finally {
       setPending((n) => Math.max(0, n - 1));
+    }
+    if (!isDiagnosisLog(evidence)) {
+      throw Error(
+        audience === "student"
+          ? "AI 응답 형식을 확인할 수 없습니다. 잠시 후 다시 제출하거나 선생님께 문의해 주세요."
+          : "AI 서버 응답 형식이 올바르지 않습니다. 기존 결과를 유지했습니다.",
+      );
     }
     const latest = read(),
       target = latest[group],
@@ -184,10 +197,15 @@ function App() {
     let result: Evidence;
     try {
       result = model
-        ? await request("check", { model, input })
+        ? await checkAttemptApi(model, input, "student")
         : mock.check(question, answer, reason);
     } finally {
       setPending((n) => Math.max(0, n - 1));
+    }
+    if (!isEvidence(result)) {
+      throw Error(
+        "AI 응답 형식을 확인할 수 없습니다. 잠시 후 다시 제출하거나 선생님께 문의해 주세요.",
+      );
     }
     const latest = read();
     const current = latest[group],
