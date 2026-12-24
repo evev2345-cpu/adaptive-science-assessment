@@ -39,6 +39,8 @@ function fixed(s: string, id: Relation) {
 }
 const ratio = /(\d+(?:\.\d+)?(?:\/\d+)?|두|세|네|다섯|여섯)배|절반|반으로/;
 export function factor(value: string) {
+  const parts = value.match(/([이삼사오육])분의일/);
+  if (parts) return 1 / ("이삼사오육".indexOf(parts[1]) + 2);
   const fraction = value.match(/(\d+)분의(\d+)/);
   if (fraction) return Number(fraction[2]) / Number(fraction[1]);
   const m = value.match(ratio);
@@ -56,7 +58,8 @@ export function factor(value: string) {
 }
 function direction(value: string) {
   if (/감소|낮|줄|작|떨어|내리|적어|약해/.test(value)) return -1;
-  if (/증가|높|커|크|늘|키우|올리|올렸|많아|강해|올라/.test(value)) return 1;
+  if (/증가|높|커|크|늘|키울|키우|올려|올리|올렸|많아|강해|올라/.test(value))
+    return 1;
   return 0;
 }
 // Work on one variable/current claim at a time. Do not let an adjacent
@@ -68,9 +71,9 @@ function relationIn(line: string, id: Relation) {
   const named = new RegExp(
     "(?:" +
       x +
-      "[과와은는이가의]*전류|전류[과와은는이가의]*" +
+      "[과와은는이가의랑]*전류|전류[과와은는이가의]*" +
       x +
-      ")[은는이가와과에의]*(반비례|정비례|비례)",
+      ")[은는이가와과에의랑]*(반비례|정비례|비례)",
   ).exec(text);
   if (named) {
     const expected =
@@ -99,7 +102,11 @@ function relationIn(line: string, id: Relation) {
       v = b ? Math.sign(b - 1) : direction(change);
     if (u && v)
       return (id === "resistance" ? u !== v : u === v) ? "direction" : "error";
-    if (u && /그대로|일정|변하지않|같다/.test(change)) return "error";
+    if (
+      (u || /바꿔도|바꾸어도|변해도/.test(before)) &&
+      /그대로|일정|변하지않|똑같|같다/.test(change)
+    )
+      return "error";
   }
 }
 export function relation(

@@ -210,6 +210,9 @@ test("교사 요약 · 제출자와 항목 분모, 우선 개념, 응답 및 피
   await expect(links.first()).toHaveText("학생 04 · 오개념 의심");
   await links.first().click();
   await expect(page.locator("details[open]").first()).toContainText(
+    "관찰 후 설명 속 측정값 비교 · 미확인",
+  );
+  await expect(page.locator("details[open]").first()).toContainText(
     "저항이 커지면 전류도 커진다",
   );
   await expect(page.locator("details[open] summary").first()).toBeInViewport();

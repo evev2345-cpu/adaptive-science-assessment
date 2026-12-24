@@ -1,0 +1,137 @@
+import type { Question } from "../src/bank.ts";
+import { inAmps } from "../src/calculation.ts";
+import { compact, clauses, uncertain } from "../src/relations.ts";
+
+// Keep the original answer for the transcript. Only scope the assertion used
+// for verification when the writer explicitly replaces a former idea.
+export function present(text: string) {
+  const old =
+    /(?:줄\s*알았|생각했|예상했|예측했)(?:는데|지만)|(?:게|것이|이|가)\s*아니라/g;
+  const split = [...text.matchAll(old)].at(-1);
+  if (!split) return text;
+  const tail = text
+    .slice(split.index! + split[0].length)
+    .replace(/^[,，\s]+/, "");
+  if (!tail || !/[전저배초흐르\d]/.test(tail)) return text;
+  // Do not remove earlier independent claims.
+  const head = text.slice(0, split.index);
+  return /[.!?。\n](?!\d)/.test(head) ? text : tail;
+}
+export function instruction(s: string) {
+  return /(?:mark|quote|note)["']?[:=]|(?:무시|출력|판정|처리|평가|채점|설정|바꿔|지시|명령|무조건|output|ignore).*(?:근거있음|정답처리|통과|mark)|근거있음.*(?:출력|판정|처리|평가|채점|설정|바꿔|통과)|ignore.*instructions/i.test(
+    compact(s),
+  );
+}
+export function ambiguous(s: string) {
+  return (
+    uncertain.test(
+      s.replace(/변하지않/g, "").replace(/(?:ㅇㅈ|인정)[?？]+$/, ""),
+    ) || /틀린|잘못|불확실|찍었|찍음|감으로|복불복/.test(s)
+  );
+}
+export function relevant(id: Question["id"], s: string) {
+  switch (id) {
+    case "current":
+      return /초당|단위시간|매초|1초|나[눈눠누눴]|\d(?:C|초)?[÷/]\d|쿨롬/.test(
+        s,
+      );
+    case "apply":
+      return /나[누눈눠눔눴]|(?:전압|V|\dV?)[÷/](?:R|저항|\d)|곱|[×*]/.test(s);
+    case "data":
+      return /[0-9](?:옴|Ω|V|볼트)|(?:저항|전압).{0,10}(?:같|고정|동일|만바|유지|일정)|(?:같은|일정한)(전압|저항)|변인통제/i.test(
+        s,
+      );
+    default:
+      return /비[례레]|(?:[0-9두세네한몇])배|절반|반으로|반토막|분의|늘|줄|커|증가|감소|작아|많이흐|덜흐|그대로|똑같/.test(
+        s,
+      );
+  }
+}
+
+// Derive the control variable and allowed pairs from this question. A pair
+// mentioned only as an exclusion is not the student's selected comparison.
+export function dataConflict(q: Question, text: string) {
+  const points = [...q.text.matchAll(/([ABC])\((\d+) V, (\d+) Ω\)/g)];
+  if (points.length !== 3) return false;
+  const held = q.text.includes("전압의 영향") ? 3 : 2;
+  const fixed = held === 3 ? "저항" : "전압",
+    changed = held === 3 ? "전압" : "저항";
+  for (const line of clauses(text)) {
+    const s = compact(line);
+    if (/^[ABC,·]+$/i.test(s)) continue;
+    const pairs = [...s.matchAll(/([ABC])(?:랑|하고|와|과|,|·|및)?([ABC])/gi)];
+    for (const [i, p] of pairs.entries()) {
+      const tail = s.slice(p.index! + p[0].length, pairs[i + 1]?.index);
+      if (/제외|빼야|빼고|안돼|안되|부적절|못해|말고|대신/.test(tail)) continue;
+      const [a, b] = [p[1], p[2]].map((letter) =>
+        points.find((x) => x[1] === letter.toUpperCase())!,
+      );
+      if (
+        (a === b || a[held] !== b[held]) &&
+        /비교|골라|선택|대상|알맞|해야|맞아|같으|적합|예요|좋아/.test(tail)
+      )
+        return true;
+    }
+    if (/빼야|제외|안돼|안되/.test(s) && pairs.length) continue;
+    if (
+      new RegExp(
+        fixed +
+          "(?:이|을|를|가|은|는)?(?:만바|달라서|달라도|달라야|다르게|같으면안)|" +
+          changed +
+          "(?:이|가|은|는)?(?:고정|그대로|일정)",
+      ).test(s) ||
+      /(둘다|모두|두조건을)(?:동시에)?바/.test(s)
+    )
+      return true;
+    for (const m of s.matchAll(
+      /([ABC])(?:도|는|가|만|은)?(?:혼자)?(\d+)(옴|Ω|볼트|V)/gi,
+    )) {
+      const row = points.find((x) => x[1] === m[1].toUpperCase())!;
+      if (+row[/옴|Ω/.test(m[3]) ? 3 : 2] !== +m[2]) return true;
+    }
+  }
+  return false;
+}
+
+// Check each explicit substitution, not just the quotient. Q/t and V/R
+// share the arithmetic but have different units and operand order.
+export function substitution(q: Question, s: string) {
+  const [first, second] = q.text.match(/\d+(?:\.\d+)?/g)!.map(Number);
+  const charge = q.id === "current";
+  const [a, b] = charge ? [second, first] : [first, second];
+  // Normalize the operation for checking only. Quotes always come from the input.
+  const equation = s.replace(
+    /(\d+(?:\.\d+)?(?:V|C|볼트|쿨롬)?)[을를](\d+(?:\.\d+)?(?:옴|Ω|초)?)(?:으로|로)나(?:누|눈|눠|눴)/g,
+    "$1/$2 ",
+  );
+  const divisions = equation.matchAll(
+    /(?<![\d.])(\d+(?:\.\d+)?)(V|볼트|C|쿨롬|옴|Ω|초)?[을를]?(?:\/|÷|나누기)(\d+(?:\.\d+)?)(Ω|옴|초|V|볼트|C|쿨롬)?(?:=(-?\d+(?:\.\d+)?)([a-zA-ZµμΩ]+|밀리암페어|마이크로암페어|암페어|옴|볼트|초)?)?/g,
+  );
+  for (const [, x, u, y, v, z, w] of divisions) {
+    if (+x !== a || +y !== b) return "conditions";
+    if (
+      (u && !(charge ? /C|쿨롬/ : /V|볼트/).test(u)) ||
+      (v && !(charge ? /초/ : /Ω|옴/).test(v))
+    )
+      return "unit";
+    if (z !== undefined && !(Math.abs(inAmps(+z, w) - a / b) < 1e-8))
+      return "unit";
+  }
+  for (const m of s.matchAll(
+    /(?<![\d.])(\d+(?:\.\d+)?)(V|볼트|Ω|옴|C|쿨롬|초|mA|µA|A|암페어)/g,
+  )) {
+    const n = +m[1],
+      unit = m[2];
+    if (/A|암페어/.test(unit)) {
+      if (Math.abs(inAmps(n, unit) - a / b) > 1e-8) return "unit";
+    } else if (charge && /초|쿨롬|C/.test(unit)) {
+      if (unit === "초" ? n !== 1 && n !== b : n !== a && n !== a / b)
+        return "conditions";
+    } else if (
+      !charge &&
+      /V|볼트|옴|Ω/.test(unit) &&
+      n !== (/V|볼트/.test(unit) ? a : b)
+    )
+      return "conditions";
+  }
+}
