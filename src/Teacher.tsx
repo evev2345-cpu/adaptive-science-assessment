@@ -12,7 +12,7 @@ import {
   isCompetitionDemoRoom,
 } from "./demoRooms.ts";
 import { buildTeacherOverview } from "./teacherOverview.ts";
-import { LocalSettings } from "./LocalAI.tsx";
+import { ApiRequestError, LocalSettings } from "./LocalAI.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
   summary,
@@ -58,6 +58,11 @@ function ClassReview({ room, diagnose }: Pick<Props, "room" | "diagnose">) {
       } catch (error) {
         const reason = error instanceof Error ? error.message : "분석 실패";
         setFailures((prev) => [...prev, name + " · " + reason]);
+        if (error instanceof ApiRequestError && [429, 503].includes(error.status)) {
+          running.current = false;
+          setFailures((prev) => [...prev, "AI 서비스가 응답할 때까지 일괄 분석을 멈췄습니다. 잠시 후 남은 학생만 다시 시도하세요."]);
+          break;
+        }
       }
     }
     running.current = false;

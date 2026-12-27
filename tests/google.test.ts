@@ -81,13 +81,16 @@ test("잘못된 요청이나 키 부재는 모델 호출·자동 전환을 하�
 
 test("두 모델 모두 바쁠 때는 실패를 알려주며 결과를 만들어내지 않는다", async () => {
   let calls = 0;
+  const waits: number[] = [];
   const fetcher: typeof fetch = async () => {
     calls++;
     return calls === 1 ? Response.json(list) : new Response("busy", { status: 503 });
   };
   await assert.rejects(
-    googleBackend("test-key", fetcher).complete(googleAlias, task),
+    googleBackend("test-key", fetcher, async (ms) => { waits.push(ms); }).complete(googleAlias, task),
     /모델 사용량이 많습니다/,
   );
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0] >= 2000 && waits[0] < 2500);
 });

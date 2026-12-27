@@ -25,3 +25,27 @@ test("Site API는 같은 사이트 요청과 고정 모델 별칭만 수락한�
   }), {});
   assert.equal(noKey.status, 400);
 });
+
+test("두 모델의 503은 Site에서도 503으로 전달되어 일괄 진단을 멈출 수 있다", async () => {
+  const previous = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (_url, init) => {
+    calls++;
+    if (!init?.method) return Response.json({ models: [
+      { name: "models/gemma-4-31b-it", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemma-4-26b-a4b-it", supportedGenerationMethods: ["generateContent"] },
+    ] });
+    return new Response("busy", { status: 503 });
+  };
+  try {
+    const result = await worker.fetch(new Request(endpoint + "briefing", {
+      method: "POST", headers,
+      body: JSON.stringify({ model: googleAlias, input: { topic: "R", direct: 2, selected: 0, repeat: 1 } }),
+    }), { GOOGLE_API_KEY: "capacity-test-key" });
+    assert.equal(result.status, 503);
+    assert.match(await result.text(), /사용량이 많습니다/);
+    assert.equal(calls, 4);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});

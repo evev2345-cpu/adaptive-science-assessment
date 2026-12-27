@@ -10,6 +10,9 @@ import {
 import type { Attempt } from "./attempt.ts";
 
 export type Audience = "student" | "teacher";
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 
 const validMarks = new Set<Mark>([
   "정성적 근거",
@@ -107,7 +110,7 @@ export async function request(
       result && typeof result === "object"
         ? (result as { error?: unknown }).error
         : undefined;
-    throw new Error(formatApiError(res.status, rawError, audience));
+    throw new ApiRequestError(formatApiError(res.status, rawError, audience), res.status);
   }
   if (result === undefined || result === null) {
     throw new Error(invalidShapeMessage(audience));

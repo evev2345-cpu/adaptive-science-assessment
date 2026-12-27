@@ -13,7 +13,9 @@ export interface ModelBackend {
 export interface AssessmentProvider extends AIProvider {
   choosePrompt(input: unknown): Promise<{ choice: "A" | "B" }>;
 }
-export class ProviderError extends Error {}
+export class ProviderError extends Error {
+  status?: number;
+}
 // Server-only injection point. SDK credentials and remote model IDs stay in the caller's closure.
 // No endpoint, credentials or external provider can be selected by browser input.
 export function externalBackend(

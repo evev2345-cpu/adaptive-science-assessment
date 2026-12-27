@@ -56,7 +56,8 @@ async function api(request: Request, env: Env): Promise<Response> {
     return json(200, await provider.diagnose(input));
   } catch (error) {
     if (error instanceof SyntaxError) return json(400, { error: "입력 형식을 확인하세요." });
-    return json(502, { error: error instanceof ProviderError ? error.message : "AI 요청을 완료하지 못했습니다. 다시 시도하세요." });
+    const status = error instanceof ProviderError && [429, 503].includes(error.status ?? 0) ? error.status! : 502;
+    return json(status, { error: error instanceof ProviderError ? error.message : "AI 요청을 완료하지 못했습니다. 다시 시도하세요." });
   }
 }
 

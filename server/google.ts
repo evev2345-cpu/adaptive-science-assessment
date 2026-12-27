@@ -15,7 +15,11 @@ function googleSchema(input: object): object {
   };
 }
 
-export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBackend {
+export function googleBackend(
+  apiKey: string,
+  fetcher: Fetcher = fetch,
+  pause: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): ModelBackend {
   if (!apiKey) return {
     models: async () => [],
     complete: async () => { throw new ProviderError("Google AI Studio API 키가 설정되지 않았습니다."); },
@@ -72,7 +76,7 @@ export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBa
           ? "AI Studio 모델 사용량이 많습니다. 잠시 후 다시 시도하세요."
           : "AI Studio 모델 요청을 확인할 수 없습니다.";
       const error = new ProviderError(message);
-      (error as ProviderError & { status?: number }).status = response.status;
+      error.status = response.status;
       throw error;
     }
     const result = await response.json() as GenerationResult;
@@ -98,12 +102,19 @@ export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBa
       try {
         return await generate(primary, request);
       } catch (error) {
-        const status = (error as { status?: number }).status;
+        const status = error instanceof ProviderError ? error.status : undefined;
         const temporary = status === 429 || status === 500 || status === 502 || status === 503 || status === 504 ||
           error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError");
         if (!temporary) throw error;
         console.warn("ScienceLab AI fallback", JSON.stringify({ task: request.task, from: primary, to: backup, status: status ?? "network" }));
-        return generate(backup, request);
+        try {
+          return await generate(backup, request);
+        } catch (backupError) {
+          const retryable = backupError instanceof ProviderError && [500, 502, 503, 504].includes(backupError.status ?? 0);
+          if (!retryable) throw backupError;
+          await pause(2000 + Math.floor(Math.random() * 500));
+          return generate(backup, request);
+        }
       }
     },
   };
