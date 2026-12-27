@@ -6,6 +6,7 @@
     "test": "node --test tests/*.test.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:site": "VITE_SITE_GOOGLE=1 npm run build && node scripts/build-site-worker.mjs",
     "e2e": "playwright test"
   },
   "repository": {

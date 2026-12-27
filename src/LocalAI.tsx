@@ -253,7 +253,7 @@ export function LocalSettings({
             {[...new Set([...models, ...(room.model ? [room.model] : [])])].map(
               (m) => (
                 <option key={m} value={m}>
-                  {m}
+                  {m.startsWith("google:") ? "Gemma 4 31B · 한도 시 26B" : m}
                 </option>
               ),
             )}
@@ -276,12 +276,14 @@ export function LocalSettings({
                 set(list);
                 if (!list.length)
                   throw Error(
-                    "사용 가능한 로컬 AI 모델이 없습니다. PowerShell에서 ollama list를 확인하세요.",
+                    import.meta.env.VITE_SITE_GOOGLE
+                      ? "AI Studio 연결이 아직 설정되지 않았습니다. 비밀값 등록 후 다시 확인하세요."
+                      : "사용 가능한 로컬 AI 모델이 없습니다. PowerShell에서 ollama list를 확인하세요.",
                   );
               })
             }
           >
-            {busy ? "확인 중…" : "Ollama 모델 찾기"}
+            {busy ? "확인 중…" : import.meta.env.VITE_SITE_GOOGLE ? "AI Studio 연결 확인" : "Ollama 모델 찾기"}
           </button>
         </div>
       </div>
@@ -304,7 +306,7 @@ export function LocalSettings({
       ) : (
         models.length > 0 && (
           <p role="status">
-            연결 가능한 로컬 AI 모델 {models.length}개를 찾았습니다.{" "}
+            연결 가능한 AI 모델 {models.length}개를 찾았습니다.{" "}
             {room.model
               ? "선택한 모델로 예시 답안을 분석해 보세요."
               : "목록에서 사용할 모델을 선택하세요."}
@@ -313,8 +315,12 @@ export function LocalSettings({
       )}
       <p>
         {room.model
-          ? "새 설명을 제출하면 이 PC의 Ollama로 예측과 설명, 측정값을 보냅니다. 기존 답안은 아래 응답 이력에서 개별 재진단할 수 있습니다."
-          : "Ollama를 실행하고 모델을 찾은 뒤 선택하세요. 선택 전에는 테스트용 규칙으로 진단합니다."}{" "}
+          ? import.meta.env.VITE_SITE_GOOGLE
+            ? "새 설명을 제출하면 예측과 설명, 측정값을 Google AI Studio의 Gemma 4로 전송합니다. API 키는 서버에서만 사용합니다. 기존 답안은 아래 응답 이력에서 개별 재진단할 수 있습니다."
+            : "새 설명을 제출하면 이 PC의 Ollama로 예측과 설명, 측정값을 보냅니다. 기존 답안은 아래 응답 이력에서 개별 재진단할 수 있습니다."
+          : import.meta.env.VITE_SITE_GOOGLE
+            ? "AI Studio 연결을 확인하고 모델을 선택하세요. 선택 전에는 테스트용 규칙으로 진단합니다."
+            : "Ollama를 실행하고 모델을 찾은 뒤 선택하세요. 선택 전에는 테스트용 규칙으로 진단합니다."}{" "}
         {room.model
           ? "후속·보충 응답은 같은 개념의 이력과 함께 분석합니다. 정답 여부는 문항 은행으로 확인합니다."
           : "선택형 문항은 답과 이유를 규칙으로 채점합니다."}
