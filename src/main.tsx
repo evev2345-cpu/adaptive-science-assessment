@@ -35,7 +35,7 @@ import { Teacher, nameOf } from "./Teacher.tsx";
 import { Worksheet, Homework } from "./Worksheet.tsx";
 import {
   loadShared, bootstrapShared, saveSharedRoom, saveSharedStudent,
-  storedStudentToken, studentTokenKey, type SharedLink, type SharedSession,
+  storedStudentToken, studentTokenKey, teacherTokenKey, type SharedLink, type SharedSession,
 } from "./sharedClient.ts";
 const key = "science.classrooms.v3";
 const hostedShared = !!import.meta.env.VITE_SITE_GOOGLE;
@@ -54,6 +54,8 @@ function App() {
   const [shareError, setShareError] = useState("");
   const [studentNumber, setStudentNumber] = useState(1);
   const [links, setLinks] = useState<SharedLink[]>([]);
+  const [teacherToken, setTeacherToken] = useState<string>();
+  const [teacherLinkNotice, setTeacherLinkNotice] = useState("");
   const [rooms, set] = useState(readLocal),
     [mode, M] = useState(0),
     [index, I] = useState(0),
@@ -73,6 +75,7 @@ function App() {
   function applySession(session: SharedSession) {
     if (session.role === "teacher") {
       setLinks(session.links);
+      setTeacherToken(session.teacherToken);
       if (session.setup) { setRole("setup"); return; }
       sharedCache.current = structuredClone(session.rooms);
       set(session.rooms); setRole("teacher"); M(2); G(0); I(0);
@@ -334,8 +337,7 @@ function App() {
   if (role === "guest") return (
     <main className="shared-gate">
       <h1>사이언스랩 학급 참여</h1>
-      <p>선생님이 보내 준 학생 링크를 열면 내 활동 화면으로 들어갈 수 있어요.</p>
-      <p>교사라면 <a href="/signin-with-chatgpt?return_to=/" target="_top">ChatGPT 계정으로 로그인</a>하세요.</p>
+      <p>학생은 받은 학생 링크를, 교사는 교사 전용 링크를 열어 주세요.</p>
     </main>
   );
   return (
@@ -412,8 +414,20 @@ function App() {
         {role === "student" && <button className="pale" onClick={() => { localStorage.removeItem(studentTokenKey); location.reload(); }}>학생 링크 닫기</button>}
         {shareError && <div role="alert" className="shared-error">{shareError} <button className="pale" onClick={() => void flushShared().catch(() => {})}>저장 다시 시도</button></div>}
         {role === "teacher" && <details className="student-links">
-          <summary>학생 접속 링크</summary>
-          <p>각 학생에게 해당 링크 하나만 전달하세요. 링크를 가진 사람은 그 학생의 활동을 열 수 있습니다.</p>
+          <summary>학생·교사 접속 링크</summary>
+          {teacherToken && <>
+            <p>교사 전용 링크가 있으면 학급 전체 기록을 보고 수업을 진행할 수 있어요. 담당 교사에게만 공유하세요.</p>
+            <button className="pale" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(`${location.origin}/#teach=${teacherToken}`);
+                setTeacherLinkNotice("교사 전용 링크를 복사했어요.");
+              } catch {
+                setTeacherLinkNotice("링크를 복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.");
+              }
+            }}>교사 전용 링크 복사</button>
+            <p role="status">{teacherLinkNotice}</p>
+          </>}
+          <p>각 학생에게 해당 학생 링크만 전달하세요. 학생 링크에서는 그 학생의 활동을 열 수 있어요.</p>
           <div className="student-link-grid">
             {links.filter((link) => link.room_id === group).map((link) => <button className="pale" key={link.token} onClick={() => void navigator.clipboard.writeText(`${location.origin}/#join=${link.token}`)}>{nameOf(link.student_index)} 링크 복사</button>)}
           </div>

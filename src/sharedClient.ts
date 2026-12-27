@@ -3,28 +3,38 @@ import type { Room, Student } from "./classroom.ts";
 export type SharedLink = { token: string; room_id: number; student_index: number };
 export type SharedSession =
   | { role: "guest" }
-  | { role: "teacher"; setup: boolean; rooms: Room[]; links: SharedLink[] }
+  | { role: "teacher"; setup: boolean; rooms: Room[]; links: SharedLink[]; teacherToken?: string }
   | { role: "student"; number: number; rooms: Room[] };
 
 export const studentTokenKey = "science.shared.student-token";
+export const teacherTokenKey = "science.shared.teacher-token";
 
 export function storedStudentToken(): string {
+  const teacherFromLink = location.hash.match(/^#teach=([A-Za-z0-9_-]{43})$/)?.[1];
+  if (teacherFromLink) {
+    sessionStorage.setItem(teacherTokenKey, teacherFromLink);
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   const fromLink = location.hash.match(/^#join=([A-Za-z0-9_-]{32})$/)?.[1];
   if (fromLink) {
+    sessionStorage.removeItem(teacherTokenKey);
     localStorage.setItem(studentTokenKey, fromLink);
     history.replaceState(null, "", location.pathname + location.search);
     return fromLink;
   }
+  if (sessionStorage.getItem(teacherTokenKey)) return "";
   return localStorage.getItem(studentTokenKey) ?? "";
 }
 
 async function call(path: string, token: string, body?: object): Promise<any> {
+  const teacherToken = token ? "" : sessionStorage.getItem(teacherTokenKey);
   const response = await fetch("/api/shared/" + path, {
     method: body ? "POST" : "GET",
     headers: {
       "X-Science-Lab": "1",
       "Content-Type": "application/json",
       ...(token ? { "X-Student-Token": token } : {}),
+      ...(teacherToken ? { "X-Teacher-Token": teacherToken } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",

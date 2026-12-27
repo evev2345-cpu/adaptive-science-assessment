@@ -13,7 +13,7 @@ export type SharedDb = {
     run(): Promise<{ meta: { changes: number } }>;
   };
 };
-export type SharedEnv = { DB?: SharedDb; TEACHER_USER_ID?: string };
+export type SharedEnv = { DB?: SharedDb; TEACHER_USER_ID?: string; TEACHER_LINK_TOKEN?: string };
 type Row = { id: number; data: string; version: number };
 type Link = { token: string; room_id: number; student_index: number };
 
@@ -85,6 +85,13 @@ function token() {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
+function matchesTeacherLink(expected: string | undefined, received: string) {
+  if (!expected || !/^[A-Za-z0-9_-]{43}$/.test(expected) || received.length !== expected.length) return false;
+  let difference = 0;
+  for (let i = 0; i < expected.length; i++) difference |= expected.charCodeAt(i) ^ received.charCodeAt(i);
+  return difference === 0;
+}
+
 export async function sharedApi(request: Request, env: SharedEnv): Promise<Response> {
   if (!env.DB) return reply(503, { error: "공유 학급 저장소가 준비되지 않았습니다." });
   const url = new URL(request.url);
@@ -94,14 +101,16 @@ export async function sharedApi(request: Request, env: SharedEnv): Promise<Respo
     return reply(403, { error: "요청 형식을 확인하세요." });
   const path = url.pathname.slice("/api/shared/".length);
   const authenticatedTeacher = !!env.TEACHER_USER_ID && request.headers.get("oai-authenticated-user-id") === env.TEACHER_USER_ID;
+  const teacherLink = matchesTeacherLink(env.TEACHER_LINK_TOKEN, request.headers.get("x-teacher-token") ?? "");
   const studentToken = request.headers.get("x-student-token") ?? "";
   try {
     const membership = /^[A-Za-z0-9_-]{32}$/.test(studentToken) ? await studentLink(env.DB, studentToken) : null;
-    const teacher = authenticatedTeacher && !membership;
+    const teacher = (authenticatedTeacher || teacherLink) && !membership;
+    const teacherToken = authenticatedTeacher ? env.TEACHER_LINK_TOKEN : undefined;
     if (request.method === "GET" && path === "session") {
       if (teacher) {
         const rooms = await readRooms(env.DB);
-        return reply(200, { role: "teacher", setup: rooms.length === 0, rooms, links: rooms.length ? await links(env.DB) : [] });
+        return reply(200, { role: "teacher", setup: rooms.length === 0, rooms, links: rooms.length ? await links(env.DB) : [], teacherToken });
       }
       if (!membership) return reply(200, { role: "guest" });
       const row = await readRoom(env.DB, membership.room_id);
@@ -111,7 +120,7 @@ export async function sharedApi(request: Request, env: SharedEnv): Promise<Respo
       if (!own) return reply(404, { error: "학생 기록을 찾을 수 없습니다." });
       return reply(200, { role: "student", number: membership.student_index + 1, rooms: [{ ...full, students: [own] }] });
     }
-    if (!teacher && !membership) return reply(403, { error: "학생 링크 또는 교사 로그인이 필요합니다." });
+    if (!teacher && !membership) return reply(403, { error: "학생 또는 교사 전용 링크가 필요합니다." });
     if (request.method !== "POST" || !["bootstrap", "room", "student"].includes(path))
       return reply(404, { error: "지원하지 않는 요청입니다." });
     const raw = await request.text();
@@ -127,7 +136,7 @@ export async function sharedApi(request: Request, env: SharedEnv): Promise<Respo
         for (let index = 0; index < 20; index++)
           await env.DB.prepare("INSERT OR IGNORE INTO shared_student_links(token, room_id, student_index) VALUES (?, ?, ?)").bind(token(), id, index).run();
       }
-      return reply(200, { role: "teacher", rooms: await readRooms(env.DB), links: await links(env.DB) });
+      return reply(200, { role: "teacher", setup: false, rooms: await readRooms(env.DB), links: await links(env.DB), teacherToken });
     }
     if (path === "room") {
       if (!teacher) return reply(403, { error: "교사만 학급을 변경할 수 있습니다." });
