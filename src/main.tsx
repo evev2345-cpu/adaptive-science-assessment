@@ -52,7 +52,6 @@ function App() {
   const [saving, setSaving] = useState(false);
   const [role, setRole] = useState<"local" | "loading" | "guest" | "setup" | "teacher" | "student" | "error">(hostedShared ? "loading" : "local");
   const [shareError, setShareError] = useState("");
-  const [joinCode, setJoinCode] = useState("");
   const [studentNumber, setStudentNumber] = useState(1);
   const [links, setLinks] = useState<SharedLink[]>([]);
   const [rooms, set] = useState(readLocal),
@@ -335,21 +334,7 @@ function App() {
   if (role === "guest") return (
     <main className="shared-gate">
       <h1>사이언스랩 학급 참여</h1>
-      <p>선생님에게 받은 학생 링크를 열거나 학생 코드를 입력하세요. 내 답안만 볼 수 있습니다.</p>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        const code = joinCode.trim();
-        if (!/^[A-Za-z0-9_-]{32}$/.test(code)) { setShareError("학생 코드를 확인해 주세요."); return; }
-        localStorage.setItem(studentTokenKey, code);
-        void loadShared(code).then((session) => {
-          if (session.role === "student") { setShareError(""); applySession(session); }
-          else setShareError("학생 코드를 확인해 주세요.");
-        }).catch(() => setShareError("학급에 연결할 수 없습니다. 다시 시도해 주세요."));
-      }}>
-        <label>학생 코드 <input value={joinCode} onChange={(event) => setJoinCode(event.target.value)} autoComplete="off" /></label>
-        <button type="submit">내 활동 열기</button>
-      </form>
-      {shareError && <p role="alert">{shareError}</p>}
+      <p>선생님이 보내 준 학생 링크를 열면 내 활동 화면으로 들어갈 수 있어요.</p>
       <p>교사라면 <a href="/signin-with-chatgpt?return_to=/" target="_top">ChatGPT 계정으로 로그인</a>하세요.</p>
     </main>
   );
