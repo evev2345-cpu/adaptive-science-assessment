@@ -324,7 +324,7 @@ function App() {
   if (role === "setup") return (
     <main className="shared-gate">
       <h1>공유 학급 시작하기</h1>
-      <p>이 브라우저에 남아 있는 기존 1·2반 기록을 가져오거나, 새 가상 학급으로 시작하세요. 한 번 시작하면 다른 기기에서도 같은 기록을 봅니다.</p>
+      <p>이 브라우저에 남아 있는 1·2반 기록(각 20명)을 가져오거나, 새 가상 학급으로 시작하세요. 한 번 시작하면 다른 기기에서도 같은 기록을 봅니다.</p>
       {shareError && <p role="alert">{shareError}</p>}
       <div className="row wrap">
         <button onClick={() => void bootstrapShared(readLocal()).then(applySession).catch((error) => setShareError(error.message))}>이 브라우저 기록 가져오기</button>
