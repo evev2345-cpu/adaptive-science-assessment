@@ -22,6 +22,7 @@ import {
 } from "./LocalAI.tsx";
 import { unit, ids } from "./content.ts";
 import { makeRoom, type Student, type Room } from "./classroom.ts";
+import { makeSampleRooms } from "./sampleRooms.ts";
 import {
   DEMO_ACTIVE_ROOM,
   isCompetitionDemoRoom,
@@ -32,32 +33,10 @@ import {
 import { Circuit } from "./Circuit.tsx";
 import { Teacher, nameOf } from "./Teacher.tsx";
 import { Worksheet, Homework } from "./Worksheet.tsx";
-const key = "science.demo.v2";
+const key = "science.classrooms.v3";
 function read(): Room[] {
   const saved = localStorage.getItem(key);
-  if (saved) {
-    const parsed: Room[] = JSON.parse(saved);
-    // Preserve custom/test storage while appending competition demo rooms for existing default classrooms.
-    if (
-      parsed.some((r) => r.name === "2학년 1반") &&
-      parsed.some((r) => r.name === "2학년 2반") &&
-      !parsed.some((r) => isCompetitionDemoRoom(r.name))
-    ) {
-      return [...parsed, ...makeCompetitionDemoRooms()];
-    }
-    return parsed;
-  }
-  const legacy: Room[] = JSON.parse(
-    localStorage.getItem("science.demo.v1") ?? "null",
-  ) ?? [makeRoom("2학년 1반", true)];
-  return [
-    makeRoom("2학년 2반", false),
-    ...legacy.map((r) => ({
-      ...r,
-      name: r.name === "2학년 2반" ? "2반 (이전 수업)" : r.name,
-    })),
-    ...makeCompetitionDemoRooms(),
-  ];
+  return saved ? JSON.parse(saved) : makeSampleRooms();
 }
 function App() {
   const [rooms, set] = useState(read),

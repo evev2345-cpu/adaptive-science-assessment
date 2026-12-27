@@ -228,6 +228,14 @@ export function LocalSettings({
 }) {
   const [models, set] = useState<string[]>([]);
   const { run, busy, error } = useTask();
+  if (import.meta.env.VITE_SITE_STATIC) {
+    return (
+      <section>
+        <h2>AI 개념 진단 설정</h2>
+        <p>현재 사이트는 가상 데이터와 테스트용 규칙 진단을 제공합니다. 서버 AI 연결은 준비 중입니다.</p>
+      </section>
+    );
+  }
   return (
     <section>
       <div className="row wrap">
