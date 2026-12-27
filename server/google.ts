@@ -58,12 +58,12 @@ export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBa
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0,
-          maxOutputTokens: request.task === "briefing" ? 1024 : request.maxTokens,
+          maxOutputTokens: request.task === "briefing" ? 1024 : request.task === "diagnose" ? 4096 : 2048,
           responseMimeType: "application/json",
           responseSchema: googleSchema(request.schema),
         },
       }),
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(request.task === "diagnose" ? 120000 : 60000),
     });
     if (!response.ok) {
       const error = new ProviderError("AI Studio 모델 요청이 실패했습니다.");

@@ -51,6 +51,18 @@ test("31B 한도 오류에서만 26B를 한 번 호출한다", async () => {
   assert.equal(calls.length, 3);
 });
 
+test("POE 진단 출력 한도는 다섯 항목의 JSON을 마칠 만큼 확보한다", async () => {
+  const requests: any[] = [];
+  const fetcher: typeof fetch = async (_input, init) => {
+    if (!init?.method) return Response.json(list);
+    requests.push(JSON.parse(String(init.body)));
+    return reply();
+  };
+  await googleBackend("test-key", fetcher).complete(googleAlias, { ...task, task: "diagnose", maxTokens: 1800 });
+  assert.equal(requests[0].generationConfig.maxOutputTokens, 4096);
+  assert.equal(requests[0].generationConfig.responseMimeType, "application/json");
+});
+
 test("잘못된 요청이나 키 부재는 모델 호출·자동 전환을 하지 않는다", async () => {
   let calls = 0;
   const fetcher: typeof fetch = async () => {
