@@ -46,7 +46,8 @@ export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBa
       headers: { "x-goog-api-key": apiKey, "content-type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0, maxOutputTokens: request.maxTokens },
+        // Briefing only returns one choice, but reasoning models may spend output tokens before it.
+        generationConfig: { temperature: 0, maxOutputTokens: request.task === "briefing" ? 512 : request.maxTokens },
       }),
       signal: AbortSignal.timeout(60000),
     });
@@ -57,8 +58,10 @@ export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBa
     }
     const result = await response.json() as GenerationResult;
     const candidate = result.candidates?.[0];
-    if (!candidate || (candidate.finishReason && candidate.finishReason !== "STOP"))
+    if (!candidate || (candidate.finishReason && candidate.finishReason !== "STOP")) {
+      console.warn("ScienceLab AI incomplete", JSON.stringify({ task: request.task, model: modelId, finishReason: candidate?.finishReason ?? "missing", outputTokens: result.usageMetadata?.candidatesTokenCount ?? null }));
       throw new ProviderError("AI Studio 모델 응답이 완료되지 않았습니다.");
+    }
     const text = candidate.content?.parts?.map((p) => p.text ?? "").join("").trim();
     if (!text || text.length > 32000) throw new ProviderError("AI Studio 응답 형식이 올바르지 않습니다.");
     console.info("ScienceLab AI usage", JSON.stringify({

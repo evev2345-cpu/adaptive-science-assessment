@@ -23,6 +23,7 @@ test("AI Studio 31B를 먼저 사용하고 서버 비밀값만 헤더로 전달�
     if (urls.length === 1) return Response.json(list);
     const body = JSON.parse(String(init?.body));
     assert.match(body.contents[0].parts[0].text, /학생 자료/);
+    assert.equal(body.generationConfig.maxOutputTokens, 512);
     return reply();
   };
   const backend = googleBackend("private-test-key", fetcher);
