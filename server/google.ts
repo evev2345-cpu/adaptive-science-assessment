@@ -5,6 +5,16 @@ type Fetcher = typeof fetch;
 type ModelList = { models?: { name?: string; displayName?: string; supportedGenerationMethods?: string[] }[]; nextPageToken?: string };
 type GenerationResult = { candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
 
+function googleSchema(input: object): object {
+  const source = input as { type?: string; properties?: Record<string, object>; required?: string[]; enum?: readonly string[] };
+  return {
+    ...(source.type ? { type: source.type.toUpperCase() } : {}),
+    ...(source.properties ? { properties: Object.fromEntries(Object.entries(source.properties).map(([key, value]) => [key, googleSchema(value)])) } : {}),
+    ...(source.required ? { required: source.required } : {}),
+    ...(source.enum ? { enum: source.enum } : {}),
+  };
+}
+
 export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBackend {
   if (!apiKey) return {
     models: async () => [],
@@ -50,6 +60,7 @@ export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBa
           temperature: 0,
           maxOutputTokens: request.task === "briefing" ? 1024 : request.maxTokens,
           responseMimeType: "application/json",
+          responseSchema: googleSchema(request.schema),
         },
       }),
       signal: AbortSignal.timeout(60000),

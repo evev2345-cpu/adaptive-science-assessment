@@ -25,6 +25,9 @@ test("AI Studio 31B를 먼저 사용하고 서버 비밀값만 헤더로 전달�
     assert.match(body.contents[0].parts[0].text, /학생 자료/);
     assert.equal(body.generationConfig.maxOutputTokens, 1024);
     assert.equal(body.generationConfig.responseMimeType, "application/json");
+    assert.deepEqual(body.generationConfig.responseSchema, {
+      type: "OBJECT", properties: { choice: { type: "STRING" } },
+    });
     return reply();
   };
   const backend = googleBackend("private-test-key", fetcher);
