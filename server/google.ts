@@ -66,7 +66,12 @@ export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBa
       signal: AbortSignal.timeout(request.task === "diagnose" ? 120000 : 60000),
     });
     if (!response.ok) {
-      const error = new ProviderError("AI Studio 모델 요청이 실패했습니다.");
+      const message = response.status === 429
+        ? "AI Studio 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요."
+        : response.status >= 500
+          ? "AI Studio 모델 사용량이 많습니다. 잠시 후 다시 시도하세요."
+          : "AI Studio 모델 요청을 확인할 수 없습니다.";
+      const error = new ProviderError(message);
       (error as ProviderError & { status?: number }).status = response.status;
       throw error;
     }

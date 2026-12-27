@@ -78,3 +78,16 @@ test("잘못된 요청이나 키 부재는 모델 호출·자동 전환을 하�
   assert.deepEqual(await empty.models(), []);
   assert.equal(calls, 2);
 });
+
+test("두 모델 모두 바쁠 때는 실패를 알려주며 결과를 만들어내지 않는다", async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = async () => {
+    calls++;
+    return calls === 1 ? Response.json(list) : new Response("busy", { status: 503 });
+  };
+  await assert.rejects(
+    googleBackend("test-key", fetcher).complete(googleAlias, task),
+    /모델 사용량이 많습니다/,
+  );
+  assert.equal(calls, 3);
+});
