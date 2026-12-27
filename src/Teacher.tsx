@@ -275,6 +275,12 @@ export function Teacher({
             {isCompetitionDemoRoom(room.name) && (
               <em className="model-chip">가상 시연 데이터</em>
             )}
+            {room.name === "2학년 1반" && (
+              <em className="model-chip">빈 테스트 학급</em>
+            )}
+            {room.name === "2학년 2반" && (
+              <em className="model-chip">가상·레드팀 응답</em>
+            )}
           </div>
           <div className="stage-bar-actions">
             {subTab === "students" && !closed && phase < 3 && (
