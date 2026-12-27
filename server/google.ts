@@ -46,8 +46,11 @@ export function googleBackend(apiKey: string, fetcher: Fetcher = fetch): ModelBa
       headers: { "x-goog-api-key": apiKey, "content-type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        // Briefing only returns one choice, but reasoning models may spend output tokens before it.
-        generationConfig: { temperature: 0, maxOutputTokens: request.task === "briefing" ? 512 : request.maxTokens },
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens: request.task === "briefing" ? 1024 : request.maxTokens,
+          responseMimeType: "application/json",
+        },
       }),
       signal: AbortSignal.timeout(60000),
     });
