@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, mkdirSync, writeFileSync, cpSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const root = "dist";
@@ -28,4 +28,5 @@ const source = readFileSync(entry, "utf8");
 const placeholder = /["'`]__SCIENCE_LAB_ASSET_MAP__["'`]/;
 if (!placeholder.test(source)) throw new Error("Site asset placeholder missing");
 writeFileSync(entry, source.replace(placeholder, JSON.stringify(files)));
+cpSync("drizzle", join(root, "drizzle"), { recursive: true });
 console.log(`Site Worker: ${Object.keys(files).length} assets, ${readFileSync(entry).length} bytes`);

@@ -2,8 +2,9 @@ import { parseAttempt } from "../src/attempt.ts";
 import { briefingInput, createProvider, validInput } from "./assessment.ts";
 import { ProviderError, type ModelBackend } from "./backend.ts";
 import { googleAlias, googleBackend } from "./google.ts";
+import { sharedApi, type SharedEnv } from "./shared.ts";
 
-type Env = { GOOGLE_API_KEY?: string };
+type Env = SharedEnv & { GOOGLE_API_KEY?: string };
 const assetMap: Record<string, [string, string]> = "__SCIENCE_LAB_ASSET_MAP__" as unknown as Record<string, [string, string]>;
 let cached: { key: string; backend: ModelBackend } | undefined;
 
@@ -77,6 +78,7 @@ function staticResponse(request: Request): Response {
 export default {
   fetch(request: Request, env: Env) {
     if (new URL(request.url).pathname.startsWith("/api/local/")) return api(request, env);
+    if (new URL(request.url).pathname.startsWith("/api/shared/")) return sharedApi(request, env);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
     return staticResponse(request);
   },

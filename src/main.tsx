@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Atom,
   BookOpen,
@@ -33,13 +33,29 @@ import {
 import { Circuit } from "./Circuit.tsx";
 import { Teacher, nameOf } from "./Teacher.tsx";
 import { Worksheet, Homework } from "./Worksheet.tsx";
+import {
+  loadShared, bootstrapShared, saveSharedRoom, saveSharedStudent,
+  storedStudentToken, studentTokenKey, type SharedLink, type SharedSession,
+} from "./sharedClient.ts";
 const key = "science.classrooms.v3";
-function read(): Room[] {
+const hostedShared = !!import.meta.env.VITE_SITE_GOOGLE;
+function readLocal(): Room[] {
   const saved = localStorage.getItem(key);
   return saved ? JSON.parse(saved) : makeSampleRooms();
 }
 function App() {
-  const [rooms, set] = useState(read),
+  const sharedCache = useRef<Room[] | null>(null);
+  const pendingPatches = useRef(new Map<string, () => Promise<unknown>>());
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const syncing = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [role, setRole] = useState<"local" | "loading" | "guest" | "setup" | "teacher" | "student" | "error">(hostedShared ? "loading" : "local");
+  const [shareError, setShareError] = useState("");
+  const [joinCode, setJoinCode] = useState("");
+  const [studentNumber, setStudentNumber] = useState(1);
+  const [links, setLinks] = useState<SharedLink[]>([]);
+  const [rooms, set] = useState(readLocal),
     [mode, M] = useState(0),
     [index, I] = useState(0),
     [group, G] = useState(0),
@@ -47,20 +63,92 @@ function App() {
   const busy = pending > 0;
   const room = rooms[group],
     s = room.students[index];
+  function read(): Room[] {
+    return sharedCache.current ? structuredClone(sharedCache.current) : readLocal();
+  }
+  function write(latest: Room[]) {
+    if (role === "teacher" || role === "student") sharedCache.current = structuredClone(latest);
+    else localStorage.setItem(key, JSON.stringify(latest));
+    set(latest);
+  }
+  function applySession(session: SharedSession) {
+    if (session.role === "teacher") {
+      setLinks(session.links);
+      if (session.setup) { setRole("setup"); return; }
+      sharedCache.current = structuredClone(session.rooms);
+      set(session.rooms); setRole("teacher"); M(2); G(0); I(0);
+    } else if (session.role === "student") {
+      sharedCache.current = structuredClone(session.rooms);
+      set(session.rooms); setStudentNumber(session.number); setRole("student"); M(0); G(0); I(0);
+    } else setRole("guest");
+  }
+  function queuePatch(id: string, action: () => Promise<unknown>) {
+    if (role !== "teacher" && role !== "student") return;
+    pendingPatches.current.set(id, action);
+    setSaving(true);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => { void flushShared().catch(() => {}); }, 450);
+  }
+  function flushShared(): Promise<void> {
+    clearTimeout(saveTimer.current);
+    const entries = [...pendingPatches.current.entries()];
+    pendingPatches.current.clear();
+    if (!entries.length) return saveQueue.current;
+    const work = saveQueue.current.catch(() => {}).then(async () => {
+      syncing.current = true;
+      for (let i = 0; i < entries.length; i++) {
+        try { await entries[i][1](); }
+        catch (error) {
+          for (const [id, action] of entries.slice(i)) if (!pendingPatches.current.has(id)) pendingPatches.current.set(id, action);
+          setShareError(error instanceof Error ? error.message : "공유 학급 저장에 실패했습니다.");
+          throw error;
+        }
+      }
+      setShareError("");
+    }).finally(() => {
+      syncing.current = false;
+      if (!pendingPatches.current.size) setSaving(false);
+    });
+    saveQueue.current = work;
+    return work;
+  }
   useEffect(() => {
-    const sync = () => set(read());
+    if (!hostedShared) return;
+    let active = true;
+    loadShared(storedStudentToken()).then((session) => { if (active) applySession(session); })
+      .catch(() => { if (active) { setRole("error"); setShareError("공유 학급에 연결할 수 없습니다. 다시 시도해 주세요."); } });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (hostedShared) return;
+    const sync = () => set(readLocal());
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
   useEffect(() => {
-    if (!busy) return;
+    if (role !== "teacher" && role !== "student") return;
+    const timer = setInterval(() => {
+      if (busy || syncing.current || pendingPatches.current.size || document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) return;
+      void loadShared(role === "student" ? storedStudentToken() : "").then((session) => {
+        if (session.role !== role || syncing.current || pendingPatches.current.size) return;
+        const fresh = JSON.stringify(session.rooms);
+        if (fresh !== JSON.stringify(sharedCache.current)) {
+          sharedCache.current = structuredClone(session.rooms);
+          set(session.rooms);
+        }
+      }).catch(() => {});
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [role, busy, saving]);
+  useEffect(() => {
+    if (!busy && !saving) return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [busy]);
+  }, [busy, saving]);
   // Scroll only when a new activity opens, never on a text edit.
   useEffect(() => {
     if (mode !== 2 && window.matchMedia("(max-width: 860px)").matches)
@@ -95,8 +183,17 @@ function App() {
     ) {
       current.students[index] = s;
     }
-    localStorage.setItem(key, JSON.stringify(latest));
-    set(latest);
+    write(latest);
+    if (role === "teacher" || role === "student") {
+      if (mode === 2) {
+        const copy = structuredClone(latest[group]);
+        queuePatch("room:" + group, () => saveSharedRoom(group, copy));
+      } else {
+        const actual = role === "student" ? studentNumber - 1 : index;
+        const copy = structuredClone(latest[group].students[index]);
+        queuePatch("student:" + group + ":" + actual, () => saveSharedStudent(role === "student" ? storedStudentToken() : "", group, actual, copy));
+      }
+    }
   }
   function resetDemo() {
     if (!isCompetitionDemoRoom(room.name)) return;
@@ -115,8 +212,11 @@ function App() {
         : makeCompetitionClosedRoom();
     if (target.model) fresh.model = target.model;
     latest[group] = fresh;
-    localStorage.setItem(key, JSON.stringify(latest));
-    set(latest);
+    write(latest);
+    if (role === "teacher") {
+      const copy = structuredClone(latest[group]);
+      queuePatch("room:" + group, () => saveSharedRoom(group, copy));
+    }
     I(0);
   }
   async function diagnose(student: Student) {
@@ -124,6 +224,7 @@ function App() {
     const position = room.students.indexOf(student);
     if (!model || room.phase === 4 || position < 0 || student.step < 2)
       throw Error("진단 설정을 확인하세요.");
+    if (role === "teacher" || role === "student") await flushShared();
     const snapshot = JSON.stringify(student);
     const before = read()[group];
     if (
@@ -160,10 +261,16 @@ function App() {
       (current.prior ??= []).push(current.log.slice(0, ids.length));
     current.log = [...evidence, ...current.log.slice(ids.length)];
     current.step = 3;
-    localStorage.setItem(key, JSON.stringify(latest));
-    set(latest);
+    write(latest);
+    if (role === "teacher" || role === "student") {
+      const actual = role === "student" ? studentNumber - 1 : position;
+      const copy = structuredClone(current);
+      queuePatch("student:" + group + ":" + actual, () => saveSharedStudent(role === "student" ? storedStudentToken() : "", group, actual, copy));
+      await flushShared();
+    }
   }
   async function submitAnswer(input: Attempt) {
+    if (role === "teacher" || role === "student") await flushShared();
     const {
       question,
       answer,
@@ -201,12 +308,51 @@ function App() {
     if (stage === "후속") student.log.push(result);
     else if (stage === "연습") student.practice = result;
     else student.retest = result;
-    localStorage.setItem(key, JSON.stringify(latest));
-    set(latest);
+    write(latest);
+    if (role === "teacher" || role === "student") {
+      const actual = role === "student" ? studentNumber - 1 : index;
+      const copy = structuredClone(student);
+      queuePatch("student:" + group + ":" + actual, () => saveSharedStudent(role === "student" ? storedStudentToken() : "", group, actual, copy));
+      await flushShared();
+    }
   }
   const props = { room, s, save, diagnose, submitAnswer };
   const observing = s.step === 1 && room.phase >= 1 && room.phase < 4;
   const explaining = s.step === 2 && room.phase >= 2 && room.phase < 4;
+  if (role === "loading") return <main className="shared-gate"><h1>공유 학급을 불러오는 중이에요.</h1></main>;
+  if (role === "error") return <main className="shared-gate"><h1>공유 학급에 연결할 수 없어요.</h1><p>{shareError}</p><button onClick={() => location.reload()}>다시 연결</button></main>;
+  if (role === "setup") return (
+    <main className="shared-gate">
+      <h1>공유 학급 시작하기</h1>
+      <p>이 브라우저에 남아 있는 기존 1·2반 기록을 가져오거나, 새 가상 학급으로 시작하세요. 한 번 시작하면 다른 기기에서도 같은 기록을 봅니다.</p>
+      {shareError && <p role="alert">{shareError}</p>}
+      <div className="row wrap">
+        <button onClick={() => void bootstrapShared(readLocal()).then(applySession).catch((error) => setShareError(error.message))}>이 브라우저 기록 가져오기</button>
+        <button className="pale" onClick={() => void bootstrapShared(makeSampleRooms()).then(applySession).catch((error) => setShareError(error.message))}>새 가상 학급 시작</button>
+      </div>
+    </main>
+  );
+  if (role === "guest") return (
+    <main className="shared-gate">
+      <h1>사이언스랩 학급 참여</h1>
+      <p>선생님에게 받은 학생 링크를 열거나 학생 코드를 입력하세요. 내 답안만 볼 수 있습니다.</p>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const code = joinCode.trim();
+        if (!/^[A-Za-z0-9_-]{32}$/.test(code)) { setShareError("학생 코드를 확인해 주세요."); return; }
+        localStorage.setItem(studentTokenKey, code);
+        void loadShared(code).then((session) => {
+          if (session.role === "student") { setShareError(""); applySession(session); }
+          else setShareError("학생 코드를 확인해 주세요.");
+        }).catch(() => setShareError("학급에 연결할 수 없습니다. 다시 시도해 주세요."));
+      }}>
+        <label>학생 코드 <input value={joinCode} onChange={(event) => setJoinCode(event.target.value)} autoComplete="off" /></label>
+        <button type="submit">내 활동 열기</button>
+      </form>
+      {shareError && <p role="alert">{shareError}</p>}
+      <p>교사라면 <a href="/signin-with-chatgpt?return_to=/" target="_top">ChatGPT 계정으로 로그인</a>하세요.</p>
+    </main>
+  );
   return (
     <>
       <header>
@@ -218,7 +364,7 @@ function App() {
             사이언스랩
           </div>
           <nav aria-label="주요 메뉴">
-            {["수업 활동", "보충 과제", "교사 대시보드"].map((t, i) => (
+            {(role === "student" ? ["수업 활동", "보충 과제"] : ["수업 활동", "보충 과제", "교사 대시보드"]).map((t, i) => (
               <button
                 className={mode === i ? "selected" : ""}
                 key={i}
@@ -231,8 +377,8 @@ function App() {
             ))}
           </nav>
           <div className="user">
-            <em>데모</em>
-            <select
+            <em>{role === "local" ? "데모" : role === "teacher" ? "교사 · 공유 학급" : "학생 · 공유 학급"}</em>
+            {role !== "student" && <select
               aria-label="학급"
               value={group}
               disabled={busy}
@@ -246,11 +392,11 @@ function App() {
                   {x.name}
                 </option>
               ))}
-            </select>
+            </select>}
             {mode !== 2 && (
               <>
                 <GraduationCap />
-                <select
+                {role === "student" ? <strong>{nameOf(studentNumber - 1)}</strong> : <select
                   aria-label="학생"
                   value={index}
                   disabled={busy}
@@ -261,7 +407,7 @@ function App() {
                       {nameOf(i)}
                     </option>
                   ))}
-                </select>
+                </select>}
               </>
             )}
           </div>
@@ -275,9 +421,18 @@ function App() {
         <div className="row title">
           <h1>{mode === 2 ? "학급 대시보드" : unit.title}</h1>
           <small>
-            <CloudCheck /> 이 브라우저에 저장
+            <CloudCheck /> {role === "local" ? "이 브라우저에 저장" : saving ? "공유 학급에 저장 중" : "공유 학급에 저장"}
           </small>
         </div>
+        {role === "student" && <button className="pale" onClick={() => { localStorage.removeItem(studentTokenKey); location.reload(); }}>학생 링크 닫기</button>}
+        {shareError && <div role="alert" className="shared-error">{shareError} <button className="pale" onClick={() => void flushShared().catch(() => {})}>저장 다시 시도</button></div>}
+        {role === "teacher" && <details className="student-links">
+          <summary>학생 접속 링크</summary>
+          <p>각 학생에게 해당 링크 하나만 전달하세요. 링크를 가진 사람은 그 학생의 활동을 열 수 있습니다.</p>
+          <div className="student-link-grid">
+            {links.filter((link) => link.room_id === group).map((link) => <button className="pale" key={link.token} onClick={() => void navigator.clipboard.writeText(`${location.origin}/#join=${link.token}`)}>{nameOf(link.student_index)} 링크 복사</button>)}
+          </div>
+        </details>}
         <div key={group + "-" + index}>
           {mode === 2 ? (
             <Teacher
