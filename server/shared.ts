@@ -13,7 +13,7 @@ export type SharedDb = {
     run(): Promise<{ meta: { changes: number } }>;
   };
 };
-export type SharedEnv = { DB?: SharedDb; TEACHER_USER_ID?: string; TEACHER_LINK_TOKEN?: string };
+export type SharedEnv = { DB?: SharedDb; TEACHER_USER_ID?: string; TEACHER_OWNER_EMAIL?: string; TEACHER_LINK_TOKEN?: string };
 type Row = { id: number; data: string; version: number };
 type Link = { token: string; room_id: number; student_index: number };
 
@@ -100,7 +100,10 @@ export async function sharedApi(request: Request, env: SharedEnv): Promise<Respo
   if (request.method !== "GET" && (!request.headers.get("content-type")?.startsWith("application/json") || request.headers.get("x-science-lab") !== "1"))
     return reply(403, { error: "요청 형식을 확인하세요." });
   const path = url.pathname.slice("/api/shared/".length);
-  const authenticatedTeacher = !!env.TEACHER_USER_ID && request.headers.get("oai-authenticated-user-id") === env.TEACHER_USER_ID;
+  const userId = request.headers.get("oai-authenticated-user-id");
+  const email = request.headers.get("oai-authenticated-user-email")?.trim().toLowerCase();
+  const ownerEmail = env.TEACHER_OWNER_EMAIL?.trim().toLowerCase();
+  const authenticatedTeacher = !!userId && (userId === env.TEACHER_USER_ID || (!!ownerEmail && email === ownerEmail));
   const teacherLink = matchesTeacherLink(env.TEACHER_LINK_TOKEN, request.headers.get("x-teacher-token") ?? "");
   const studentToken = request.headers.get("x-student-token") ?? "";
   try {

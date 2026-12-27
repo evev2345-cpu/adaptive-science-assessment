@@ -98,7 +98,7 @@ test("교사 인증 없이는 학급을 초기화하거나 수정할 수 없다"
 
 test("교사 링크로 로그인 없이 학급을 관리하고 공개 주소와 학생 링크는 기존 권한을 유지한다", async () => {
   const teacherToken = "t".repeat(43);
-  const env = { DB: database(), TEACHER_USER_ID: teacher, TEACHER_LINK_TOKEN: teacherToken };
+  const env = { DB: database(), TEACHER_USER_ID: teacher, TEACHER_OWNER_EMAIL: "owner@example.com", TEACHER_LINK_TOKEN: teacherToken };
   const withTeacherLink = (path: string, value: string, body?: object, studentToken = "") => {
     const req = request(path, studentToken, body);
     req.headers.set("x-teacher-token", value);
@@ -113,6 +113,11 @@ test("교사 링크로 로그인 없이 학급을 관리하고 공개 주소와 
   assert.equal(teacherSession.rooms[0].phase, 4);
   const owner = await (await sharedApi(request("session", "", undefined, true), env)).json();
   assert.equal(owner.teacherToken, teacherToken);
+  const signedInOwner = request("session");
+  signedInOwner.headers.set("oai-authenticated-user-email", "owner@example.com");
+  assert.equal((await (await sharedApi(signedInOwner, env)).json()).role, "guest");
+  signedInOwner.headers.set("oai-authenticated-user-id", "site-specific-id");
+  assert.equal((await (await sharedApi(signedInOwner, env)).json()).teacherToken, teacherToken);
   const badLink = withTeacherLink("session", "x".repeat(43));
   assert.equal((await (await sharedApi(badLink, env)).json()).role, "guest");
   const student = await (await sharedApi(withTeacherLink("session", teacherToken, undefined, state.links[0].token), env)).json();

@@ -338,6 +338,7 @@ function App() {
     <main className="shared-gate">
       <h1>사이언스랩 학급 참여</h1>
       <p>학생은 받은 학생 링크를, 교사는 교사 전용 링크를 열어 주세요.</p>
+      <p>교사 링크를 처음 준비한다면 <a href="/signin-with-chatgpt?return_to=/" target="_top">사이트 소유자로 들어가기</a>를 눌러 주세요.</p>
     </main>
   );
   return (
