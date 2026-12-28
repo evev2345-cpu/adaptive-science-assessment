@@ -209,7 +209,7 @@ export function LearningRecord({
       )}
       {submitted && (
         <>
-          <h4>관찰 뒤 설명</h4>
+          <h4>수업에서 제출한 서술 답안</h4>
           <blockquote>{s.explain}</blockquote>
           <p className="notice">전압 관계 비교 · {change(s)}</p>
           <Review room={room} s={s} diagnose={diagnose} />

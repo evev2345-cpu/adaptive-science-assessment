@@ -3,7 +3,7 @@ import {
   ids,
   predictions,
   promptP,
-  promptE,
+  responsePrompt,
 } from "../src/content.ts";
 import type { Attempt } from "../src/attempt.ts";
 import {
@@ -88,6 +88,7 @@ export function validInput(p: any): p is Poe {
   return (
     !!p &&
     predictions.includes(p.choice) &&
+    (p.assessment === undefined || p.assessment === "exit-v1") &&
     [p.reason, p.explain].every(
       (t) => typeof t === "string" && t.trim() && t.length <= 500,
     ) &&
@@ -111,7 +112,7 @@ export function createProvider(
         throw new ProviderError("예측과 설명, 측정값을 확인하세요.");
       const { choice, reason, explain, rows } = p;
       const input = {
-        question: { P: promptP, E: promptE },
+        question: { P: promptP, E: responsePrompt(p.assessment) },
         choice,
         reason,
         explain,

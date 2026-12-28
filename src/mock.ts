@@ -1,14 +1,15 @@
-import { concepts, ids, predictions, promptP, promptE } from "./content.ts";
+import { concepts, ids, predictions, promptP, responsePrompt } from "./content.ts";
 import { application } from "./calculation.ts";
 import { relation } from "./relations.ts";
 import { observations } from "./observations.ts";
 import { type Mark } from "./engine.ts";
 import type { AIProvider } from "./provider.ts";
 export const mock: AIProvider<false> = {
-  diagnose({ choice, reason, rows, explain }) {
+  diagnose({ choice, reason, rows, explain, assessment }) {
     const text = (reason + " " + explain).replaceAll(/\s/g, "").toLowerCase();
     const poe = { choice, reason, rows, explain };
     const obs = observations(poe, true);
+    const promptE = responsePrompt(assessment);
 
     return ids.map((id) => {
       if (id === "voltage" || id === "resistance") {

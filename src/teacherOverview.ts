@@ -3,7 +3,6 @@ import { statuses, type Evidence } from "./engine.ts";
 import {
   learningState,
   next,
-  phases,
   summary,
   type Room,
   type Student,
@@ -168,19 +167,18 @@ export function buildTeacherOverview(room: Room) {
     const hasCalcError =
       calcIssues.length > 0 || st.log.some((e) => e.mark === "계산 실수");
     const displayBadge = isInProgressOnly ? "후속 진행 중" : conceptState;
+    const activityProgress = st.step === 2
+      ? room.phase === 3 ? "형성평가 미제출" : "관찰 제출 완료"
+      : st.step === 1 ? "예측 제출 완료" : "예측 미제출";
     const progressLabel = !submitted
-      ? st.step
-        ? phases[st.step - 1] + " 진행 중"
-        : "예측 미제출"
+      ? activityProgress
       : confirmedIds.length === c.required.length
         ? `필수 ${c.required.length}/${c.required.length} 완료`
         : inFollowup
           ? `필수 ${confirmedIds.length}/${c.required.length} · 후속 진행 중`
           : `필수 ${confirmedIds.length}/${c.required.length} · 확인 필요`;
     const shortProgress = !submitted
-      ? st.step
-        ? phases[st.step - 1] + " 진행 중"
-        : "예측 미제출"
+      ? activityProgress
       : confirmedIds.length === c.required.length
         ? `필수 ${c.required.length}/${c.required.length} 완료`
         : `필수 ${confirmedIds.length}/${c.required.length}`;

@@ -11,7 +11,6 @@ import {
   ChevronRight,
 } from "lucide-react";
 import {
-  phases,
   blank,
   assignmentGroup,
   learningState,
@@ -292,14 +291,20 @@ export function Homework({ s, room, save, submitAnswer }: Props) {
   );
 }
 export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
-  const k = s.step,
-    q = room.phase === 3 ? next(s, room.config) : undefined,
-    closed = room.phase === 4;
-  const waiting = !closed && k > room.phase;
+  const k = s.step;
+  const remainingQuestion = next(s, room.config);
+  const q = room.phase === 3 ? remainingQuestion : undefined;
+  const closed = room.phase === 4;
+  const waiting = !closed && room.phase < [0, 1, 3, 3][k];
+  const assessmentDone = k === 3 && !remainingQuestion;
   const followCount = s.log.slice(ids.length).length;
   const { run, busy, error, seconds } = useTask();
   const advance = () => {
-    if (k === 2 && room.model) return run(() => diagnose(s));
+    if (k === 2 && room.model) {
+      s.assessment = "exit-v1";
+      save();
+      return run(() => diagnose(s));
+    }
     submitStage(s, room);
     save();
   };
@@ -307,56 +312,60 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
     <section className="sheet">
       <div className="row">
         <h2>
-          <ClipboardList /> 탐구 활동지
+          <ClipboardList /> {k >= 2 && !waiting ? "형성평가" : "탐구 활동지"}
         </h2>
         <small>
           {closed
             ? "수업 종료"
             : waiting
-              ? "제출 완료"
-              : k === 3
-                ? "추가 문제"
-                : `${k + 1} / 3단계`}
+              ? "다음 활동 대기"
+              : assessmentDone
+                ? "형성평가 완료"
+                : q
+                  ? "형성평가 · 추가 질문"
+                  : k === 2 ? "형성평가 · 공통 문항" : `${k + 1} / 2 탐구 단계`}
         </small>
       </div>
       <div className="steps">
-        {phases.slice(0, 3).map((t, i) => (
+        {["예측", "관찰", "형성평가"].map((t, i) => {
+          const done = i === 2 ? assessmentDone : k > i;
+          return (
           <div
             key={i}
             className={
-              k === i && !waiting && !closed ? "now" : k > i ? "done" : ""
+              done ? "done" : !waiting && !closed && Math.min(k, 2) === i ? "now" : ""
             }
+            aria-current={!done && !waiting && !closed && Math.min(k, 2) === i ? "step" : undefined}
           >
-            <b>{k > i ? <Check size={16} /> : "POE"[i]}</b>
+            <b>{done ? <Check size={16} aria-label="완료" /> : i + 1}</b>
             {t}
             {i < 2 && <ChevronRight size={16} />}
           </div>
-        ))}
+          );
+        })}
       </div>
       {k === 3 && !waiting && (
         <small>
-          수업 설명 확인 · {s.log[0]?.model ?? "테스트용 Mock AI"} · 선생님이
+          형성평가 답안 확인 · {s.log[0]?.model ?? "테스트용 Mock AI"} · 선생님이
           결과를 다시 살펴볼 거예요.
         </small>
       )}
       {waiting ? (
         <div role="status">
-          <h3>{phases[k - 1]} 제출을 마쳤어요.</h3>
-          <p>
-            선생님이 {k === 3 ? "추가 문제" : phases[k]} 단계를 열 때까지 기다려
-            주세요. 이 화면에서 다음 활동이 바로 열려요.
-          </p>
+          <h3>{k === 1 ? "예측을 제출했어요." : "관찰 기록을 제출했어요."}</h3>
+          <p>{k === 1
+            ? "선생님이 관찰을 열면 실험을 시작해요."
+            : "선생님과 실험 결과를 비교하고 개념을 정리해요. 형성평가가 열리면 이 화면에서 시작할 수 있어요."}</p>
           <p className="notice">
             나의 예측 · {s.choice}
             <br />
             {s.reason}
           </p>
           {k >= 2 && <p>측정 기록 {s.rows.length}개를 제출했어요.</p>}
-          {k === 3 && <p>나의 설명 · {s.explain}</p>}
         </div>
       ) : closed || (k === 3 && !q) ? (
         <>
-          <h3>{closed ? "수업이 끝났어요." : "오늘의 활동을 마쳤어요."}</h3>
+          <h3>{closed ? "수업이 끝났어요." : "형성평가까지 마쳤어요."}</h3>
           {!closed && k === 3 && followCount < room.config.max && (
             <p role="status">답변을 확인했어요. 지금은 추가로 풀 문항이 없어요. 추가 문항을 {followCount}개 풀었어요.</p>
           )}
@@ -368,7 +377,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
                 <blockquote>
                   {s.choice} · {s.reason}
                 </blockquote>
-                <small>관찰 뒤 내가 쓴 설명</small>
+                <small>형성평가에 쓴 답과 이유</small>
                 <blockquote>{s.explain}</blockquote>
                 <p>{change(s)}</p>
                 {calculationFeedback(s).map((line, i) => (
@@ -392,7 +401,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
               ))}
             </>
           ) : (
-            <p>설명을 끝까지 제출하지 못해서 수업 결과가 없어요.</p>
+            <p>형성평가를 제출하지 못해서 이번 수업의 평가 결과가 없어요.</p>
           )}
           {room.assigned && s.target && (
             <p className="notice">
@@ -406,6 +415,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
         </>
       ) : k === 3 && q ? (
         <>
+          <h3>형성평가 · 생각을 한 번 더 확인해요</h3>
           <em>추가 문제 {followCount + 1}번째 · 최대 {room.config.max}문항</em>
           <p><strong>{concepts[q.id].label}</strong> 개념을 한 번 더 확인해요.</p>
           <small>최대 문항 수는 상한이에요. 답변에 따라 더 일찍 끝날 수 있어요.</small>
@@ -479,7 +489,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
                 <>
                   <h3>{explainTitle}</h3>
                   <p>{explainTask}</p>
-                  <p>먼저 관찰한 근거로 내 생각을 설명해요. 이후 선생님과 답을 비교하고 과학 개념을 정리해요.</p>
+                  <p>교실에서 정리한 내용을 바탕으로 이 공통 문항에 답과 이유를 써 주세요.</p>
                   {s.rows.some((p) => p.v === 6 && p.r === 12) && (
                     <p>
                       저항만 바꾼 두 기록도 비교해 보세요. 저항과 전류를 단위와
@@ -494,7 +504,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
             <>
               <textarea
                 disabled={busy}
-                aria-label={k ? "설명" : "예측 이유"}
+                aria-label={k ? "형성평가 답과 이유" : "예측 이유"}
                 value={k ? s.explain : s.reason}
                 maxLength={500}
                 placeholder={
@@ -528,7 +538,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
           >
             {busy
               ? "예측과 설명을 살펴보고 있어요…"
-              : ["예측 제출", "관찰 기록 제출", "설명 제출"][k]}
+              : ["예측 제출", "관찰 기록 제출", "형성평가 제출"][k]}
             <ArrowRight />
           </button>
           {!busy && (k === 0 || k === 2) && (

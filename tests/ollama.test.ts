@@ -50,7 +50,7 @@ test("Ollama 목록에서 로컬 Gemma 4만 선택하며 측정값과 답안만 
     assert.equal(body.stream, false);
     const sent = JSON.parse(body.messages[1].content);
     assert.match(sent.question.P, /저항을 6 Ω/);
-    assert.match(sent.question.E, /저항만 높이면/);
+    assert.match(sent.question.E, /전압을 6 V로 유지하고 저항을 6 Ω에서 12 Ω/);
     assert.equal(sent.explain, input.explain);
     assert.equal(sent.reason, input.reason);
     assert.deepEqual(Object.keys(sent).sort(), [
@@ -68,7 +68,7 @@ test("Ollama 목록에서 로컬 Gemma 4만 선택하며 측정값과 답안만 
   });
   assert.deepEqual(await models(), [model]);
   await assert.rejects(ollama("gemma4:cloud").diagnose(input), /다시 선택/);
-  const student = { ...input, name: "private", actions: [1], log: ["private"] };
+  const student = { ...input, assessment: "exit-v1" as const, name: "private", actions: [1], log: ["private"] };
   const log = await ollama(model).diagnose(student);
   assert.equal(calls.filter((s) => s.endsWith("/chat")).length, 1);
   assert.equal(log[1].response, voltage);

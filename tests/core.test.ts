@@ -144,9 +144,15 @@ test("교사가 연 단계까지만 제출하며 늦은 학생도 예측을 건�
   submitStage(s, r);
   assert.equal(stageProgress(r).count, 1);
   assert.equal(r.phase, 2);
+  assert.equal(s.step, 2);
   openNext(r);
   openNext(r);
   assert.equal(r.phase, 3);
+  assert.equal(stageProgress(r).count, 0);
+  submitStage(s, r);
+  assert.equal(s.step, 3);
+  assert.equal(s.assessment, "exit-v1");
+  assert.equal(stageProgress(r).count, 1);
   r.phase = 4;
   openNext(r);
   late.choice = "선택";

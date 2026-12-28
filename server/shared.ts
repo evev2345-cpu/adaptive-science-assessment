@@ -36,6 +36,7 @@ function validStudent(value: unknown): value is Student {
     (s.choice === "" || predictions.includes(s.choice as typeof predictions[number])) &&
     typeof s.reason === "string" && s.reason.length <= 500 &&
     typeof s.explain === "string" && s.explain.length <= 500 &&
+    (s.assessment === undefined || s.assessment === "exit-v1") &&
     points(s.rows, 144) && points(s.actions, 500) && evidence(s.log) &&
     (s.practiceCircuitOpened === undefined || typeof s.practiceCircuitOpened === "boolean") &&
     (s.practice === undefined || evidence([s.practice])) &&
@@ -171,8 +172,9 @@ export async function sharedApi(request: Request, env: SharedEnv): Promise<Respo
     const updated = await changeRoom(env.DB, id, (current) => {
       const previous = current.students[index];
       if (incoming.step < previous.step) throw Error("stale");
-      if (!teacher && current.phase === 4 && JSON.stringify([incoming.choice, incoming.reason, incoming.rows, incoming.explain, incoming.actions, incoming.step, incoming.log.slice(0, ids.length)]) !==
-        JSON.stringify([previous.choice, previous.reason, previous.rows, previous.explain, previous.actions, previous.step, previous.log.slice(0, ids.length)])) throw Error("closed");
+      if (previous.step < 3 && incoming.step === 3 && current.phase !== 3) throw Error("closed");
+      if (!teacher && current.phase === 4 && JSON.stringify([incoming.choice, incoming.reason, incoming.rows, incoming.explain, incoming.assessment, incoming.actions, incoming.step, incoming.log.slice(0, ids.length)]) !==
+        JSON.stringify([previous.choice, previous.reason, previous.rows, previous.explain, previous.assessment, previous.actions, previous.step, previous.log.slice(0, ids.length)])) throw Error("closed");
       const students = [...current.students];
       const practiceCircuitOpened = previous.target && current.assigned
         ? previous.practiceCircuitOpened || (incoming.practiceCircuitOpened && !previous.reviewed && !previous.retest) || undefined

@@ -28,7 +28,7 @@ const examples = [
 export function makeSampleRooms(): Room[] {
   const first: Room = {
     name: "2학년 1반",
-    phase: 3,
+    phase: 0,
     students: Array.from({ length: 20 }, blank),
     feedback: "",
     assigned: false,
@@ -37,6 +37,7 @@ export function makeSampleRooms(): Room[] {
   const second: Room = {
     ...first,
     name: "2학년 2반",
+    phase: 3,
     students: Array.from({ length: 20 }, blank),
     config: { ...first.config, required: [...first.config.required] },
   };

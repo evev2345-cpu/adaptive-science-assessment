@@ -1,4 +1,4 @@
-import { ids, predictions, promptE, promptP, type Id } from "../src/content.ts";
+import { ids, predictions, responsePrompt, promptP, type Id } from "../src/content.ts";
 import {
   rubricRevision,
   type Evidence,
@@ -280,7 +280,7 @@ export function review(
       id,
       model,
       revision: rubricRevision,
-      prompt: finding.stage === "예측" ? promptP : promptE,
+      prompt: finding.stage === "예측" ? promptP : responsePrompt(p.assessment),
       correct: id === "voltage" ? p.choice === predictions[0] : null,
       ...finding,
     };

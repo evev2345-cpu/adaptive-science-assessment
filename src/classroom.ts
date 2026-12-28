@@ -9,7 +9,7 @@ import {
   type Poe,
   type Point,
 } from "./engine.ts";
-export const phases = ["예측", "관찰", "설명", "후속 진단", "종료"];
+export const phases = ["예측", "관찰", "교사 정리", "형성평가", "종료"];
 export type Student = Poe & {
   step: number;
   actions: Point[];
@@ -202,11 +202,8 @@ export function makeRoom(name: string, demo: boolean): Room {
 // phase is the last stage opened by the teacher. step is the student's
 // first unsubmitted stage. Neither submission nor opening a stage skips work.
 export function stageProgress(room: Room) {
-  const count = room.students.filter(
-    (s) =>
-      s.step > room.phase ||
-      (room.phase === 3 && s.step === 3 && !next(s, room.config)),
-  ).length;
+  const submittedThrough = [1, 2, 2, 3, 3][room.phase];
+  const count = room.students.filter((s) => s.step >= submittedThrough).length;
   return { count, remaining: room.students.length - count };
 }
 export function openNext(room: Room) {
@@ -220,13 +217,15 @@ export function ready(s: Student, room: Room) {
     case 1:
       return [3, 6].every((v) => s.rows.some((p) => p.v === v && p.r === 6));
     case 2:
-      return !!s.explain.trim();
+      return room.phase === 3 && !!s.explain.trim();
     default:
       return false;
   }
 }
 export function submitStage(s: Student, room: Room) {
   if (!ready(s, room)) return;
-  if (s.step === 2) submit(s);
-  else s.step++;
+  if (s.step === 2) {
+    s.assessment = "exit-v1";
+    submit(s);
+  } else s.step++;
 }

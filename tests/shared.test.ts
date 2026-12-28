@@ -101,6 +101,20 @@ test("교사 인증 없이는 학급을 초기화하거나 수정할 수 없다"
   assert.equal((await (await sharedApi(request("session", "", undefined, true), env)).json()).setup, true);
 });
 
+test("교사 정리 단계에는 학생의 형성평가 제출을 막고 교사가 열면 저장한다", async () => {
+  const env = { DB: database(), TEACHER_USER_ID: teacher };
+  const rooms = makeSampleRooms();
+  rooms[0].phase = 2;
+  const enrolled = rooms[0].students[0];
+  enrolled.step = 2;
+  const setup = await sharedApi(request("bootstrap", "", { rooms }, true), env);
+  const token = (await setup.json()).links[0].token;
+  const student = { ...enrolled, step: 3, explain: "형성평가 답안" };
+  assert.equal((await sharedApi(request("student", token, { student }), env)).status, 409);
+  assert.equal((await sharedApi(request("room", "", { roomIndex: 0, room: { ...rooms[0], phase: 3 } }, true), env)).status, 200);
+  assert.equal((await sharedApi(request("student", token, { student }), env)).status, 200);
+});
+
 test("교사 링크로 로그인 없이 학급을 관리하고 공개 주소와 학생 링크는 기존 권한을 유지한다", async () => {
   const teacherToken = "t".repeat(43);
   const env = { DB: database(), TEACHER_USER_ID: teacher, TEACHER_OWNER_EMAIL: "owner@example.com", TEACHER_LINK_TOKEN: teacherToken };

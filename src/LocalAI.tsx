@@ -120,7 +120,7 @@ export async function request(
 
 export async function analyze(
   model: string,
-  { choice, reason, rows, explain }: Poe,
+  { choice, reason, rows, explain, assessment }: Poe,
   audience: Audience = "teacher",
 ): Promise<Evidence[]> {
   const unique = [
@@ -130,7 +130,7 @@ export async function analyze(
     "diagnose",
     {
       model,
-      input: { choice, reason, explain, rows: unique },
+      input: { choice, reason, explain, rows: unique, assessment },
     },
     audience,
   );

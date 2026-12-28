@@ -50,7 +50,9 @@ export const predictions = [
 export const promptP =
   "저항을 6 Ω으로 고정하고 전압을 3 V에서 6 V로 높이면 전류는 어떻게 변할까요?";
 
-export const explainTitle = "예측과 관찰 결과를 비교해 보세요.";
+export const explainTitle = "같은 전압에서 저항이 두 배가 되면 전류는 어떻게 달라질까요?";
 export const explainTask =
-  "측정한 전압과 전류를 단위와 함께 쓰고, 두 값의 관계를 설명하세요. 저항만 높이면 전류는 어떻게 될까요?";
-export const promptE = explainTitle + " " + explainTask;
+  "전압을 6 V로 유지하고 저항을 6 Ω에서 12 Ω으로 바꿀 때의 전류와 이유를 쓰세요. 이어서 저항을 일정하게 두고 전압만 바꾼 실험에서 측정한 값 두 쌍과, 그 값에서 알 수 있는 관계를 설명하세요.";
+export const promptE = "예측과 관찰 결과를 비교해 보세요. 측정한 전압과 전류를 단위와 함께 쓰고, 두 값의 관계를 설명하세요. 저항만 높이면 전류는 어떻게 될까요?";
+export const responsePrompt = (assessment?: "exit-v1") =>
+  assessment === "exit-v1" ? explainTitle + " " + explainTask : promptE;

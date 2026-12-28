@@ -41,7 +41,7 @@ const demoMode = new URLSearchParams(location.search).get("demo");
 const competitionDemo = demoMode === "1";
 const recordingDemo = demoMode === "recording" && import.meta.env.DEV && !import.meta.env.VITE_SITE_GOOGLE;
 const isolatedDemo = competitionDemo || recordingDemo;
-const demoKey = recordingDemo ? "science.recording-demo.v1" : "science.competition-demo.v1";
+const demoKey = recordingDemo ? "science.recording-demo.v2" : "science.competition-demo.v2";
 const hostedShared = !!import.meta.env.VITE_SITE_GOOGLE && !competitionDemo;
 function readLocal(): Room[] {
   if (isolatedDemo) {
@@ -238,13 +238,15 @@ function App() {
   async function diagnose(student: Student) {
     const model = room.model;
     const position = room.students.indexOf(student);
-    if (!model || room.phase === 4 || position < 0 || student.step < 2)
+    if (!model || room.phase === 4 || position < 0 || student.step < 2 ||
+        (student.step === 2 && room.phase !== 3))
       throw Error("진단 설정을 확인하세요.");
     if (role === "teacher" || role === "student") await flushShared();
     const snapshot = JSON.stringify(student);
     const before = read()[group];
     if (
       before.phase === 4 ||
+      (student.step === 2 && before.phase !== 3) ||
       before.model !== model ||
       JSON.stringify(before.students[position]) !== snapshot
     )
@@ -269,6 +271,7 @@ function App() {
       current = target.students[position];
     if (
       target.phase === 4 ||
+      (student.step === 2 && target.phase !== 3) ||
       target.model !== model ||
       JSON.stringify(current) !== snapshot
     )
@@ -334,7 +337,7 @@ function App() {
   }
   const props = { room, s, save, diagnose, submitAnswer };
   const observing = s.step === 1 && room.phase >= 1 && room.phase < 4;
-  const explaining = s.step === 2 && room.phase >= 2 && room.phase < 4;
+  const assessing = s.step === 2 && room.phase === 3;
   if (role === "loading") return <main className="shared-gate"><h1>공유 학급을 불러오는 중이에요.</h1></main>;
   if (role === "error") return <main className="shared-gate"><h1>공유 학급에 연결할 수 없어요.</h1><p>{shareError}</p><button onClick={() => location.reload()}>다시 연결</button></main>;
   if (role === "setup") return (
@@ -468,9 +471,9 @@ function App() {
             <Homework {...props} />
           ) : (
             <div
-              className={observing || explaining ? "layout" : "single-stage"}
+              className={observing || assessing ? "layout" : "single-stage"}
             >
-              {(observing || explaining) && (
+              {(observing || assessing) && (
                 <Circuit s={s} save={save} editable={observing} />
               )}
               <Worksheet {...props} />

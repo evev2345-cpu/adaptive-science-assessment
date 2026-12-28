@@ -6,6 +6,7 @@ export type Poe = {
   reason: string;
   rows: Point[];
   explain: string;
+  assessment?: "exit-v1";
 };
 export type Config = { required: Id[]; min: number; max: number };
 export type Mark =

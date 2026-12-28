@@ -144,6 +144,18 @@ export function Teacher({
   const a = summary(room),
     after = summary(room, true);
   const { count, remaining } = stageProgress(room);
+  const stageCountLabel = phase === 2 ? "관찰 제출" : `${phases[phase]} 제출`;
+  const nextLabel = phase === 2 ? "형성평가 열기" : `${phases[phase + 1]} 단계 열기`;
+  function advanceLesson() {
+    const message = phase === 2
+      ? "교실에서 실험 결과와 과학 개념을 정리했나요? 형성평가를 열면 관찰을 제출한 학생에게 공통 문항이 표시됩니다."
+      : remaining
+        ? `${remaining}명이 아직 ${phases[phase]}을 제출하지 않았습니다. 다음 단계가 열려도 이전 활동부터 이어갑니다. 계속할까요?`
+        : "";
+    if (message && !confirm(message)) return;
+    openNext(room);
+    save();
+  }
   function closeLesson() {
     const counts = lessonCloseCounts(room);
     const message = [
@@ -289,7 +301,7 @@ export function Teacher({
                 ? room.assigned
                   ? `보충 과제 배부 완료 · 재확인 ${checks}/${recipients.length}명`
                   : "결과 저장됨 · 보충 과제 배부 가능"
-                : `${phases[phase]} ${phase === 3 ? "완료" : "제출"} ${count} / ${students.length}명`}
+                : `${stageCountLabel} ${count} / ${students.length}명`}
             </span>
             <em className="model-chip">{room.model ?? "테스트용 Mock AI"}</em>
             {isCompetitionDemoRoom(room.name) && (
@@ -307,19 +319,9 @@ export function Teacher({
               <button
                 type="button"
                 className="pale compact-btn"
-                onClick={() => {
-                  if (
-                    remaining &&
-                    !confirm(
-                      `${remaining}명이 아직 ${phases[phase]}을 제출하지 않았습니다. ${phases[phase + 1]} 단계를 열까요?`,
-                    )
-                  )
-                    return;
-                  openNext(room);
-                  save();
-                }}
+                onClick={advanceLesson}
               >
-                {phases[phase + 1]} 단계 열기
+                {nextLabel}
               </button>
             )}
             {subTab === "students" && !closed && (
@@ -383,6 +385,12 @@ export function Teacher({
             )}
           </div>
         </div>
+        {phase === 2 && (
+          <div className="notice" aria-label="교실 개념 정리 안내">
+            <strong>교실에서 설명을 비교하고 개념을 정리하세요</strong>
+            <p>어떤 값을 고정했고 무엇을 바꿨나요? 저항이 일정하면 전류는 전압에 비례하고, 전압이 일정하면 전류는 저항에 반비례한다는 점을 측정값과 함께 확인하세요.</p>
+          </div>
+        )}
         <div
           className={
             "class-briefing" +
@@ -920,7 +928,7 @@ export function Teacher({
           ) : (
             <>
               <strong aria-live="polite">
-                {phases[phase]} {phase === 3 ? "완료" : "제출"} {count} /{" "}
+                {stageCountLabel} {count} /{" "}
                 {students.length}명
               </strong>
             </>
@@ -999,7 +1007,9 @@ export function Teacher({
             </ol>
             <div className="row wrap">
               <small>
-                {remaining
+                {phase === 2
+                  ? "교실에서 개념 정리를 마친 뒤 형성평가를 열어 주세요."
+                  : remaining
                   ? remaining +
                     "명은 아직 진행 중입니다. 단계가 열려도 이전 활동부터 제출해야 합니다."
                   : "모두 제출했습니다."}
@@ -1008,22 +1018,9 @@ export function Teacher({
                 {phase < 3 && (
                   <button
                     className="primary"
-                    onClick={() => {
-                      if (
-                        remaining &&
-                        !confirm(
-                          remaining +
-                            "명이 아직 제출하지 않았습니다. " +
-                            phases[phase + 1] +
-                            " 단계를 열까요? 미제출 학생은 이전 활동부터 이어갑니다.",
-                        )
-                      )
-                        return;
-                      openNext(room);
-                      save();
-                    }}
+                    onClick={advanceLesson}
                   >
-                    {phases[phase + 1]} 단계 열기
+                    {nextLabel}
                   </button>
                 )}
                 <button
@@ -1123,15 +1120,6 @@ export function Teacher({
             </tbody>
           </table>
         </div>
-      </section>
-      <section aria-label="설명 단계 교사 정리">
-        <h2>설명 단계 · 교사 정리</h2>
-        <p>학생이 예측과 관찰이 일치하거나 달랐던 이유를 설명하게 한 뒤, 학급의 관찰 근거를 함께 비교하고 과학 개념을 정리하세요.</p>
-        <ul>
-          <li>저항이 일정하면 전류는 전압에 비례합니다.</li>
-          <li>전압이 일정하면 전류는 저항에 반비례합니다.</li>
-        </ul>
-        <p>후속 문항은 정리가 필요한 개념을 추가 확인하는 형성평가에 사용하세요.</p>
       </section>
       <ClassBriefing
         room={room}
@@ -1286,11 +1274,11 @@ export function Teacher({
             </div>
             <div>
               <h3>
-                <Users /> 설명 제출
+                <Users /> 형성평가 제출
               </h3>
               <strong>{a.submitted}명</strong> / 전체 {students.length}명
               <small>
-                참여 학생 {a.participating}명 · 설명 미제출{" "}
+                참여 학생 {a.participating}명 · 형성평가 미제출{" "}
                 {students.length - a.submitted}명
               </small>
             </div>
@@ -1367,7 +1355,7 @@ export function Teacher({
               학급 개념 변화 분포 (7상태 전체 · 제출자 {changes.submitted}명)
             </summary>
             <p>
-              설명 제출자 기준 · 학생 1명당 가장 우선 확인이 필요한 1개 범주에
+              형성평가 제출자 기준 · 학생 1명당 가장 우선 확인이 필요한 1개 범주에
               중복 없이 집계합니다.
             </p>
             <div className="trajectories">
