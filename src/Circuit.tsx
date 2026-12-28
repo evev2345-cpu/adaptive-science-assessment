@@ -283,6 +283,7 @@ export function Circuit({
                   {["회차", "전압 (V)", "저항 (Ω)", "전류 (A)"].map((t) => (
                     <th key={t}>{t}</th>
                   ))}
+                  {editable && <th>기록 관리</th>}
                 </tr>
               </thead>
               <tbody>
@@ -292,6 +293,14 @@ export function Circuit({
                     <td>{a.v}</td>
                     <td>{a.r}</td>
                     <td>{format(a)}</td>
+                    {editable && (
+                      <td>
+                        <button type="button" className="quiet" aria-label={`${i + 1}회차 측정 삭제`} onClick={() => {
+                          s.rows.splice(i, 1);
+                          save();
+                        }}>삭제</button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

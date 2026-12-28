@@ -21,14 +21,13 @@ import {
   isEvidence,
 } from "./LocalAI.tsx";
 import { unit, ids } from "./content.ts";
-import { makeRoom, type Student, type Room } from "./classroom.ts";
+import type { Student, Room } from "./classroom.ts";
 import { makeSampleRooms } from "./sampleRooms.ts";
 import {
   DEMO_ACTIVE_ROOM,
   isCompetitionDemoRoom,
   makeCompetitionActiveRoom,
   makeCompetitionClosedRoom,
-  makeCompetitionDemoRooms,
 } from "./demoRooms.ts";
 import { Circuit } from "./Circuit.tsx";
 import { Teacher, nameOf } from "./Teacher.tsx";
@@ -38,8 +37,15 @@ import {
   storedStudentToken, studentTokenKey, teacherTokenKey, type SharedLink, type SharedSession,
 } from "./sharedClient.ts";
 const key = "science.classrooms.v3";
-const hostedShared = !!import.meta.env.VITE_SITE_GOOGLE;
+const competitionDemo = new URLSearchParams(location.search).get("demo") === "1";
+const demoKey = "science.competition-demo.v1";
+const hostedShared = !!import.meta.env.VITE_SITE_GOOGLE && !competitionDemo;
 function readLocal(): Room[] {
+  if (competitionDemo) {
+    const saved = sessionStorage.getItem(demoKey);
+    const rooms: Room[] = saved ? JSON.parse(saved) : makeSampleRooms();
+    return rooms.map((room) => ({ ...room, model: undefined }));
+  }
   const saved = localStorage.getItem(key);
   return saved ? JSON.parse(saved) : makeSampleRooms();
 }
@@ -69,6 +75,7 @@ function App() {
   }
   function write(latest: Room[]) {
     if (role === "teacher" || role === "student") sharedCache.current = structuredClone(latest);
+    else if (competitionDemo) sessionStorage.setItem(demoKey, JSON.stringify(latest));
     else localStorage.setItem(key, JSON.stringify(latest));
     set(latest);
   }
@@ -122,7 +129,7 @@ function App() {
     return () => { active = false; };
   }, []);
   useEffect(() => {
-    if (hostedShared) return;
+    if (hostedShared || competitionDemo) return;
     const sync = () => set(readLocal());
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
@@ -338,6 +345,7 @@ function App() {
     <main className="shared-gate">
       <h1>사이언스랩 학급 참여</h1>
       <p>학생은 받은 학생 링크를, 교사는 교사 전용 링크를 열어 주세요.</p>
+      <p><a href="/?demo=1">가상 학급으로 체험하기 · Mock AI</a></p>
       <p>교사 링크를 처음 준비한다면 <a href="/signin-with-chatgpt?return_to=/" target="_top">사이트 소유자로 들어가기</a>를 눌러 주세요.</p>
     </main>
   );
@@ -409,7 +417,7 @@ function App() {
         <div className="row title">
           <h1>{mode === 2 ? "학급 대시보드" : unit.title}</h1>
           <small>
-            <CloudCheck /> {role === "local" ? "이 브라우저에 저장" : saving ? "공유 학급에 저장 중" : "공유 학급에 저장"}
+            <CloudCheck /> {competitionDemo ? "체험용 Mock AI · 이 탭에 저장" : role === "local" ? "이 브라우저에 저장" : saving ? "공유 학급에 저장 중" : "공유 학급에 저장"}
           </small>
         </div>
         {role === "student" && <button className="pale" onClick={() => { localStorage.removeItem(studentTokenKey); location.reload(); }}>학생 링크 닫기</button>}
@@ -438,6 +446,7 @@ function App() {
             <Teacher
               {...props}
               rooms={rooms}
+              mockOnly={competitionDemo}
               resetDemo={isCompetitionDemoRoom(room.name) ? resetDemo : undefined}
               selectRoom={(roomIndex) => {
                 G(roomIndex);

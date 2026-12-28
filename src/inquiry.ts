@@ -36,11 +36,13 @@ export function groups(rows: Point[], axis: "v" | "r") {
 }
 export function change(s: Student) {
   if (s.step !== 3) return;
-  const obs = observations(s);
+  const obs = observations(s, !s.log[0]?.model);
   const claim = relation({ ...s, reason: "" }, "voltage", obs);
   const known = s.choice !== predictions[3] && predictions.includes(s.choice);
   const right = s.choice === predictions[0];
   const initial = s.log.find((e) => e.id === "voltage");
+  if (!claim && obs.verified.has("v"))
+    return "설명에 적은 전압·전류 수치가 같은 저항에서 측정한 기록과 일치해요. 두 값이 어떤 관계인지 설명에서 더 확인해야 해요.";
   if (
     !claim &&
     right &&

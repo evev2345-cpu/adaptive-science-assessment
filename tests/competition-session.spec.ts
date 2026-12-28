@@ -1,0 +1,65 @@
+import { expect, test } from "@playwright/test";
+import { makeSampleRooms } from "../src/sampleRooms.ts";
+
+test("Mock 체험에서 측정을 고치고 후속 조기 종료 후에도 다른 심사자는 시작할 수 있다", async ({ page, context }) => {
+  const rooms = makeSampleRooms();
+  rooms[0].phase = 4;
+  rooms[0].assigned = true;
+  const qaRecord = JSON.stringify(rooms);
+  await context.addInitScript((record) => localStorage.setItem("science.classrooms.v3", record), qaRecord);
+  let apiCalls = 0;
+  await context.route("**/api/**", async (route) => {
+    apiCalls++;
+    await route.abort();
+  });
+
+  await page.goto("/?demo=1");
+  await expect(page.getByText("체험용 Mock AI · 이 탭에 저장")).toBeVisible();
+  await page.getByRole("button", { name: "두 배가 된다", exact: true }).click();
+  await page.getByLabel("예측 이유").fill("저항이 일정하면 전류는 전압에 정비례한다.");
+  await page.getByRole("button", { name: "예측 제출" }).click();
+  const record = page.getByRole("button", { name: "측정값 기록" });
+  await record.click();
+  await record.click();
+  await expect(page.getByRole("button", { name: "2회차 측정 삭제" })).toBeVisible();
+  await page.getByRole("button", { name: "1회차 측정 삭제" }).click();
+  await expect(page.getByRole("button", { name: "2회차 측정 삭제" })).toHaveCount(0);
+  await page.getByRole("button", { name: "1회차 측정 삭제" }).click();
+  await record.click();
+  for (let i = 0; i < 3; i++) await page.getByRole("slider", { name: "전압", exact: true }).press("ArrowRight");
+  await record.click();
+  await expect(page.getByRole("table").getByRole("row")).toHaveCount(3);
+  await page.getByRole("button", { name: "관찰 기록 제출" }).click();
+  await page.getByLabel("설명", { exact: true }).fill("3 V와 6 V에서 각각 0.5 A와 1 A가 나왔어요. 저항이 일정하므로 전압이 두 배면 전류도 두 배예요.");
+  await page.getByRole("button", { name: "설명 제출" }).click();
+  await expect(page.getByText("추가 문제 1번째 · 최대 3문항")).toBeVisible();
+  await expect(page.getByText("최대 문항 수는 상한이에요. 답변에 따라 더 일찍 끝날 수 있어요.")).toBeVisible();
+  await page.getByRole("button", { name: "절반", exact: true }).click();
+  await page.getByRole("button", { name: "저항이 커질수록 전류가 작아진다" }).click();
+  await page.getByRole("button", { name: "응답 제출" }).click();
+  await expect(page.getByRole("status")).toContainText("추가 문항을 1개 풀었어요.");
+
+  await page.getByLabel("학생", { exact: true }).selectOption("1");
+  await page.getByLabel("예측 이유").fill("예측을 써 보는 중");
+  await page.getByRole("button", { name: "교사 대시보드" }).click();
+  const dialog = page.waitForEvent("dialog");
+  const close = page.getByRole("button", { name: "수업 종료 및 저장" }).click();
+  const confirmation = await dialog;
+  expect(confirmation.message()).toContain("전체 20명 · 미시작 18명 · 진행 중 미제출 1명 · 제출 완료 1명");
+  expect(confirmation.message()).toContain("후속 문항 미완료 0명");
+  await confirmation.accept();
+  await close;
+  await expect(page.getByRole("region", { name: "학급 요약", exact: true })).toContainText("수업 종료");
+  await page.locator("#student-0 > summary").click();
+  await expect(page.getByText(/고정 조건이 같은 측정값과 일치하는 설명.*3 V와 6 V/)).toBeVisible();
+  await page.getByText("판정 근거 보기", { exact: true }).click();
+  await expect(page.getByText(/고른 답 ‘절반’은 이 문항의 정답과 일치합니다/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("science.classrooms.v3"))).toBe(qaRecord);
+
+  const other = await context.newPage();
+  await other.goto("/?demo=1");
+  await expect(other.getByRole("button", { name: "예측 제출" })).toBeVisible();
+  await expect(other.getByLabel("예측 이유")).toHaveValue("");
+  await expect.poll(() => other.evaluate(() => localStorage.getItem("science.classrooms.v3"))).toBe(qaRecord);
+  expect(apiCalls).toBe(0);
+});

@@ -22,6 +22,7 @@ import {
 } from "./classroom.ts";
 import {
   concepts,
+  ids,
   predictions,
   promptP,
   explainTitle,
@@ -269,6 +270,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
     q = room.phase === 3 ? next(s, room.config) : undefined,
     closed = room.phase === 4;
   const waiting = !closed && k > room.phase;
+  const followCount = s.log.slice(ids.length).length;
   const { run, busy, error, seconds } = useTask();
   const advance = () => {
     if (k === 2 && room.model) return run(() => diagnose(s));
@@ -329,6 +331,9 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
       ) : closed || (k === 3 && !q) ? (
         <>
           <h3>{closed ? "수업이 끝났어요." : "오늘의 활동을 마쳤어요."}</h3>
+          {!closed && k === 3 && followCount < room.config.max && (
+            <p role="status">답변을 확인했어요. 지금은 추가로 풀 문항이 없어요. 추가 문항을 {followCount}개 풀었어요.</p>
+          )}
           {k === 3 ? (
             <>
               <div className="reflection">
@@ -375,7 +380,9 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
         </>
       ) : k === 3 && q ? (
         <>
-          <em>추가 문제 · {concepts[q.id].label}</em>
+          <em>추가 문제 {followCount + 1}번째 · 최대 {room.config.max}문항</em>
+          <p><strong>{concepts[q.id].label}</strong> 개념을 한 번 더 확인해요.</p>
+          <small>최대 문항 수는 상한이에요. 답변에 따라 더 일찍 끝날 수 있어요.</small>
           <Quiz
             key={q.text}
             q={q}

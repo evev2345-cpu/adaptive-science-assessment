@@ -21,6 +21,7 @@ import {
   assign,
   assignmentGroup,
   stageProgress,
+  lessonCloseCounts,
   openNext,
   type Room,
 } from "./classroom.ts";
@@ -128,11 +129,13 @@ export function Teacher({
   resetDemo,
   selectRoom,
   openLiveStudent,
+  mockOnly,
 }: Props & {
   rooms: Room[];
   resetDemo?: () => void;
   selectRoom?: (index: number) => void;
   openLiveStudent?: () => void;
+  mockOnly?: boolean;
 }) {
   const { students, config: c, phase } = room,
     closed = phase === 4;
@@ -141,6 +144,18 @@ export function Teacher({
   const a = summary(room),
     after = summary(room, true);
   const { count, remaining } = stageProgress(room);
+  function closeLesson() {
+    const counts = lessonCloseCounts(room);
+    const message = [
+      "수업을 종료하고 결과를 저장할까요?",
+      `전체 ${students.length}명 · 미시작 ${counts.notStarted}명 · 진행 중 미제출 ${counts.unfinished}명 · 제출 완료 ${counts.submitted}명`,
+      `후속 문항 미완료 ${counts.followUpRemaining}명 (제출 완료 중 풀 문항이 남은 학생)`,
+      "종료 후에는 수업 응답을 변경할 수 없습니다. 아직 확인되지 않은 개념은 추가 확인 대상으로 남습니다.",
+    ].join("\n");
+    if (!confirm(message)) return;
+    room.phase = 4;
+    save();
+  }
   const recipients = students.filter((s) => s.target);
   const checks = recipients.filter((s) => s.retest).length;
   const groups = ["보충 대상", "도달 후 복습", "수업 미제출"].map((label) => {
@@ -311,17 +326,7 @@ export function Teacher({
               <button
                 type="button"
                 className="pale compact-btn"
-                onClick={() => {
-                  if (
-                    remaining &&
-                    !confirm(
-                      `${remaining}명이 아직 진행 중입니다. 수업을 종료하고 결과를 저장할까요?`,
-                    )
-                  )
-                    return;
-                  room.phase = 4;
-                  save();
-                }}
+                onClick={closeLesson}
               >
                 수업 종료 및 저장
               </button>
@@ -1023,16 +1028,7 @@ export function Teacher({
                 )}
                 <button
                   className="pale"
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "수업을 종료하고 결과를 저장할까요? 이후에는 응답을 변경할 수 없습니다. 오개념 의심 1회와 판독 불가는 추가 확인 필요로 집계하고 원래 기록은 보존합니다.",
-                      )
-                    ) {
-                      room.phase = 4;
-                      save();
-                    }
-                  }}
+                  onClick={closeLesson}
                 >
                   수업 종료 및 저장
                 </button>
@@ -1134,7 +1130,7 @@ export function Teacher({
         focus={review ? focus.id : undefined}
         openStudent={openStudent}
       />
-      {!closed && <LocalSettings room={room} save={save} />}
+      {!closed && !mockOnly && <LocalSettings room={room} save={save} />}
       {!closed && room.model && (
         <ClassReview key={room.model} room={room} diagnose={diagnose} />
       )}
@@ -1215,7 +1211,10 @@ export function Teacher({
                 aria-label="최소 근거 수"
                 value={c.min}
                 onChange={(e) => {
-                  c.min = +e.target.value;
+                  const minimum = Number(e.target.value);
+                  if (a.submitted && !confirm(`최소 근거 수를 ${c.min}개에서 ${minimum}개로 바꿀까요? 기존 제출 ${a.submitted}명의 집계도 새 기준으로 다시 계산됩니다.`))
+                    return;
+                  c.min = minimum;
                   save();
                 }}
               >

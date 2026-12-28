@@ -12,10 +12,22 @@ import {
   verdict,
 } from "./inquiry.ts";
 import { observations } from "./observations.ts";
+import { bank, probes } from "./bank.ts";
 import type { Props } from "./Worksheet.tsx";
 
 function Answer({ e, stage }: { e: Evidence; stage: string }) {
   const [answer, reason, ...extra] = e.response.split(" · ");
+  const question = [...bank[e.id], probes[e.id]].find((q) => q.text === e.prompt);
+  const selection = question && reason ? [
+    answer === question.answer
+      ? `고른 답 ‘${answer}’은 이 문항의 정답과 일치합니다.`
+      : `고른 답 ‘${answer}’은 정답 ‘${question.answer}’과 다릅니다.`,
+    reason === question.why
+      ? `선택한 이유 ‘${reason}’는 이 문항의 기준 이유와 일치합니다.`
+      : reason === question.trap
+        ? `선택한 이유 ‘${reason}’에서 개념 혼동을 먼저 확인할 필요가 있습니다.`
+        : `선택한 이유 ‘${reason}’만으로는 이 문항의 기준 이유를 확인하기 어렵습니다.`,
+  ].join(" ") : undefined;
   return (
     <article className="answer">
       <h4>
@@ -41,10 +53,12 @@ function Answer({ e, stage }: { e: Evidence; stage: string }) {
       {e.verification && <em>{e.verification}</em>}
       <details>
         <summary>판정 근거 보기</summary>
-        {e.quote && <blockquote>“{e.quote}”</blockquote>}
-        <p>{e.note}</p>
+        {e.quote && e.response.includes(e.quote) && <blockquote>“{e.quote}”</blockquote>}
+        {selection && <p>{selection}</p>}
+        {e.note && <p>{e.note}</p>}
+        {!selection && !e.note && <p>저장된 문항과 선택 응답만으로는 세부 판정 근거를 확인할 수 없습니다.</p>}
         <small>
-          {e.model ?? "규칙 채점"} · {e.id}
+          {e.model ?? "규칙 채점"} · {concepts[e.id].label}
         </small>
       </details>
     </article>
@@ -57,7 +71,7 @@ export function LearningRecord({
   diagnose,
 }: Pick<Props, "s" | "room" | "diagnose">) {
   const submitted = s.step === 3;
-  const obs = submitted ? observations(s) : undefined;
+  const obs = submitted ? observations(s, !s.log[0]?.model) : undefined;
   const follow = room.phase === 3 ? next(s, room.config) : undefined;
   const focus =
     s.target ??
@@ -171,8 +185,10 @@ export function LearningRecord({
                 {submitted && (
                   <small>
                     {cited
-                      ? "설명에서 확인한 수치 · “" + cited + "”"
-                      : "설명에서 해당 측정 쌍을 확인하지 못했습니다."}
+                      ? "고정 조건이 같은 측정값과 일치하는 설명 · “" + cited + "”"
+                      : comparisons.length
+                        ? "비교할 기록은 있지만, 설명 원문에서 기록과 일치하는 두 수치를 확인하지 못했습니다."
+                        : "한 조건만 바꾼 측정 쌍이 없어 설명의 수치를 대조할 수 없습니다."}
                   </small>
                 )}
               </div>

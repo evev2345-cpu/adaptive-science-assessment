@@ -38,6 +38,7 @@ export function makeSampleRooms(): Room[] {
     ...first,
     name: "2학년 2반",
     students: Array.from({ length: 20 }, blank),
+    config: { ...first.config, required: [...first.config.required] },
   };
   examples.forEach(([choice, reason, explain], i) => {
     const student = second.students[i];

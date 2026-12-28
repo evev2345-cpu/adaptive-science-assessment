@@ -8,7 +8,7 @@ export const mock: AIProvider<false> = {
   diagnose({ choice, reason, rows, explain }) {
     const text = (reason + " " + explain).replaceAll(/\s/g, "").toLowerCase();
     const poe = { choice, reason, rows, explain };
-    const obs = observations(poe);
+    const obs = observations(poe, true);
 
     return ids.map((id) => {
       if (id === "voltage" || id === "resistance") {

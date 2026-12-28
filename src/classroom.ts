@@ -85,6 +85,21 @@ export function next(s: Student, c: Config) {
   if (useProbe && !used.includes(probe.text)) return probe;
   return [bank[id][attempts], bank[id][0]].find((q) => !used.includes(q.text));
 }
+export function lessonCloseCounts(room: Room) {
+  const counts = { notStarted: 0, unfinished: 0, submitted: 0, followUpRemaining: 0 };
+  for (const student of room.students) {
+    if (student.step === 3) {
+      counts.submitted++;
+      if (next(student, room.config)) counts.followUpRemaining++;
+    } else if (student.step > 0 || student.choice || student.reason.trim() ||
+               student.rows.length || student.actions.length || student.explain.trim()) {
+      counts.unfinished++;
+    } else {
+      counts.notStarted++;
+    }
+  }
+  return counts;
+}
 export function assignmentGroup(room: Room, s: Student) {
   if (s.step !== 3) return "수업 미제출";
   return needs(s, room.config).length ? "보충 대상" : "도달 후 복습";
