@@ -2,7 +2,7 @@ import { calculationFeedback, advice, change, excerpt } from "./inquiry.ts";
 
 import { useTask, type Diagnose } from "./LocalAI.tsx";
 import { attempt, type Attempt, type Stage } from "./attempt.ts";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   phases,
+  blank,
   assignmentGroup,
   learningState,
   next,
@@ -29,6 +30,7 @@ import {
   explainTask,
 } from "./content.ts";
 import { bank, type Question } from "./bank.ts";
+import { Circuit } from "./Circuit.tsx";
 
 import type { Mark, statuses } from "./engine.ts";
 
@@ -145,6 +147,30 @@ function Quiz({
     </>
   );
 }
+function PracticeCircuit({ s, save }: Pick<Props, "s" | "save">) {
+  const [circuit, setCircuit] = useState(blank);
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  function toggle() {
+    if (!open && !s.practiceCircuitOpened) {
+      s.practiceCircuitOpened = true;
+      save();
+    }
+    setOpen(!open);
+  }
+  return (
+    <div>
+      <button type="button" className="pale" aria-expanded={open} aria-controls={id} onClick={toggle}>
+        {open ? "연습 회로 닫기" : "연습 회로 펼치기"}
+      </button>
+      <p>연습에서 회로를 다시 조작할 수 있어요. 펼친 기록은 선생님에게 표시돼요.</p>
+      <div id={id} hidden={!open}>
+        {open && <Circuit s={circuit} save={() => setCircuit({ ...circuit })} editable />}
+      </div>
+    </div>
+  );
+}
+
 export function Homework({ s, room, save, submitAnswer }: Props) {
   const id = s.target;
   if (!room.assigned || !id)
@@ -175,6 +201,7 @@ export function Homework({ s, room, save, submitAnswer }: Props) {
                   ? "보충 연습"
                   : "기본 연습"}
       </h2>
+      {!s.reviewed && !s.retest && <PracticeCircuit s={s} save={save} />}
       {s.retest ? (
         <>
           <p>
@@ -231,8 +258,8 @@ export function Homework({ s, room, save, submitAnswer }: Props) {
             {concepts[id].rule}
           </p>
           <p>
-            다음에는 힌트 없이 새 문제를 풀어요. 연습 문제는 결과에 포함되지
-            않아요.
+            다음에는 힌트와 연습 회로 없이 새 문제를 풀어요. 연습 문제는 결과에
+            포함되지 않아요.
           </p>
           <button
             className="primary"
@@ -453,6 +480,7 @@ export function Worksheet({ s, room, save, diagnose, submitAnswer }: Props) {
                 <>
                   <h3>{explainTitle}</h3>
                   <p>{explainTask}</p>
+                  <p>먼저 관찰한 근거로 내 생각을 설명해요. 이후 선생님과 답을 비교하고 과학 개념을 정리해요.</p>
                   {s.rows.some((p) => p.v === 6 && p.r === 12) && (
                     <p>
                       저항만 바꾼 두 기록도 비교해 보세요. 저항과 전류를 단위와

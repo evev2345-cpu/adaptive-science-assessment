@@ -17,6 +17,7 @@ export type Student = Poe & {
   prior?: Evidence[][];
   reviewed?: boolean;
   practice?: Evidence;
+  practiceCircuitOpened?: boolean;
   retest?: Evidence;
   target?: Id;
   targetReason?: string;

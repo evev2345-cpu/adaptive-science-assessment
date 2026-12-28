@@ -69,13 +69,17 @@ test("수업 종료 후 POE 내용 수정은 막고 과제 재확인은 저장�
   const env = { DB: database(), TEACHER_USER_ID: teacher };
   const rooms = makeSampleRooms();
   rooms[0].phase = 4;
+  rooms[0].assigned = true;
   rooms[0].students[0] = structuredClone(rooms[1].students[0]);
+  rooms[0].students[0].target = "voltage";
   const setup = await sharedApi(request("bootstrap", "", { rooms }, true), env);
   const token = (await setup.json()).links[0].token;
   const own = (await (await sharedApi(request("session", token), env)).json()).rooms[0].students[0];
   const edited = structuredClone(own);
   edited.reason = "수정된 예측";
   assert.equal((await sharedApi(request("student", token, { student: edited }), env)).status, 409);
+  const opened = { ...own, practiceCircuitOpened: true };
+  assert.equal((await sharedApi(request("student", token, { student: opened }), env)).status, 200);
   const retest = structuredClone(own);
   retest.practice = { ...retest.log[0], stage: "연습" };
   retest.reviewed = true;
@@ -83,6 +87,7 @@ test("수업 종료 후 POE 내용 수정은 막고 과제 재확인은 저장�
   assert.equal((await sharedApi(request("student", token, { student: retest }), env)).status, 200);
   const saved = (await (await sharedApi(request("session", "", undefined, true), env)).json()).rooms[0].students[0];
   assert.equal(saved.reviewed, true);
+  assert.equal(saved.practiceCircuitOpened, true);
   assert.equal(saved.retest.stage, "독립 재확인");
 });
 

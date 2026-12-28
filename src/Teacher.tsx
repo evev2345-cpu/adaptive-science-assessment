@@ -1124,6 +1124,15 @@ export function Teacher({
           </table>
         </div>
       </section>
+      <section aria-label="설명 단계 교사 정리">
+        <h2>설명 단계 · 교사 정리</h2>
+        <p>학생이 예측과 관찰이 일치하거나 달랐던 이유를 설명하게 한 뒤, 학급의 관찰 근거를 함께 비교하고 과학 개념을 정리하세요.</p>
+        <ul>
+          <li>저항이 일정하면 전류는 전압에 비례합니다.</li>
+          <li>전압이 일정하면 전류는 저항에 반비례합니다.</li>
+        </ul>
+        <p>후속 문항은 정리가 필요한 개념을 추가 확인하는 형성평가에 사용하세요.</p>
+      </section>
       <ClassBriefing
         room={room}
         overview={overview}

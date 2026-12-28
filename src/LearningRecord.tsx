@@ -155,7 +155,11 @@ export function LearningRecord({
         </>
       )}
       {s.target && (
-        <p>과제 배정 사유 · {s.targetReason ?? concepts[s.target].label}</p>
+        <>
+          <p>과제 배정 사유 · {s.targetReason ?? concepts[s.target].label}</p>
+          <p>보충 연습 회로 · <strong>{s.practiceCircuitOpened ? "펼쳐 봄" : "열람 기록 없음"}</strong></p>
+          <small>회로를 펼친 여부만 표시하며 판정과 집계에는 반영하지 않습니다.</small>
+        </>
       )}
       {s.step > 0 && (
         <>

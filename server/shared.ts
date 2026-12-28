@@ -37,6 +37,7 @@ function validStudent(value: unknown): value is Student {
     typeof s.reason === "string" && s.reason.length <= 500 &&
     typeof s.explain === "string" && s.explain.length <= 500 &&
     points(s.rows, 144) && points(s.actions, 500) && evidence(s.log) &&
+    (s.practiceCircuitOpened === undefined || typeof s.practiceCircuitOpened === "boolean") &&
     (s.practice === undefined || evidence([s.practice])) &&
     (s.retest === undefined || evidence([s.retest])) &&
     (s.prior === undefined || (Array.isArray(s.prior) && s.prior.length <= 30 && s.prior.every((x) => evidence(x)))) &&
@@ -173,7 +174,10 @@ export async function sharedApi(request: Request, env: SharedEnv): Promise<Respo
       if (!teacher && current.phase === 4 && JSON.stringify([incoming.choice, incoming.reason, incoming.rows, incoming.explain, incoming.actions, incoming.step, incoming.log.slice(0, ids.length)]) !==
         JSON.stringify([previous.choice, previous.reason, previous.rows, previous.explain, previous.actions, previous.step, previous.log.slice(0, ids.length)])) throw Error("closed");
       const students = [...current.students];
-      students[index] = { ...incoming, target: previous.target, targetReason: previous.targetReason };
+      const practiceCircuitOpened = previous.target && current.assigned
+        ? previous.practiceCircuitOpened || (incoming.practiceCircuitOpened && !previous.reviewed && !previous.retest) || undefined
+        : undefined;
+      students[index] = { ...incoming, target: previous.target, targetReason: previous.targetReason, practiceCircuitOpened };
       return { ...current, students };
     });
     return reply(200, { student: updated.students[index] });

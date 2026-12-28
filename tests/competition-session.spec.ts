@@ -1,5 +1,41 @@
 import { expect, test } from "@playwright/test";
 import { makeSampleRooms } from "../src/sampleRooms.ts";
+import { assign } from "../src/classroom.ts";
+import { bank } from "../src/bank.ts";
+
+test("보충 연습 회로는 교사에게 열람만 기록하고 독립 재확인에 표시하지 않는다", async ({ page }) => {
+  const [room] = makeSampleRooms();
+  room.phase = 4;
+  assign(room);
+  const student = room.students[0];
+  const practice = bank[student.target!][2];
+  await page.addInitScript((room) => {
+    if (!sessionStorage.getItem("science.competition-demo.v1"))
+      sessionStorage.setItem("science.competition-demo.v1", JSON.stringify([room]));
+  }, room);
+  const btn = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto("/?demo=1");
+  await btn("교사 대시보드").click();
+  await page.locator("#student-0 > summary").click();
+  await expect(page.getByText("열람 기록 없음", { exact: true })).toBeVisible();
+  await btn("보충 과제").click();
+  await btn("연습 회로 펼치기").click();
+  await page.getByRole("slider", { name: "전압", exact: true }).press("ArrowRight");
+  await btn("측정값 기록").click();
+  await btn("연습 회로 닫기").click();
+  await btn(practice.answer).click();
+  await btn(practice.why).click();
+  await btn("응답 제출").click();
+  await btn("새 문제로 확인하기").click();
+  await expect(btn("연습 회로 펼치기")).toHaveCount(0);
+  await page.reload();
+  await btn("교사 대시보드").click();
+  await page.locator("#student-0 > summary").click();
+  await expect(page.getByText("펼쳐 봄", { exact: true })).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("science.competition-demo.v1")!)[0].students[0]);
+  expect(saved.rows).toEqual([]);
+  expect(saved.actions).toEqual([]);
+});
 
 test("로컬 영상 모드만 1반에 Ollama를 설정하고 기존 기록과 심사용 Mock 세션을 분리한다", async ({ page }) => {
   const rooms = makeSampleRooms();
