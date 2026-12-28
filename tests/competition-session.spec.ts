@@ -1,6 +1,28 @@
 import { expect, test } from "@playwright/test";
 import { makeSampleRooms } from "../src/sampleRooms.ts";
 
+test("로컬 영상 모드만 1반에 Ollama를 설정하고 기존 기록과 심사용 Mock 세션을 분리한다", async ({ page }) => {
+  const rooms = makeSampleRooms();
+  rooms[0].phase = 4;
+  await page.addInitScript((record) => localStorage.setItem("science.classrooms.v3", record), JSON.stringify(rooms));
+  let apiCalls = 0;
+  await page.route("**/api/**", async (route) => {
+    apiCalls++;
+    await route.abort();
+  });
+  await page.goto("/?demo=recording");
+  await expect(page.getByText("녹화용 가상 학급 · 이 탭에 저장")).toBeVisible();
+  await expect(page.locator("footer")).toContainText("gemma4:e4b");
+  await expect(page.getByRole("button", { name: "예측 제출" })).toBeVisible();
+  await page.getByLabel("예측 이유").fill("영상 리허설");
+  await page.getByLabel("학급", { exact: true }).selectOption("1");
+  await expect(page.locator("footer")).toContainText("Mock AI");
+  await page.goto("/?demo=1");
+  await expect(page.getByText("체험용 Mock AI · 이 탭에 저장")).toBeVisible();
+  await expect(page.getByLabel("예측 이유")).toHaveValue("");
+  expect(apiCalls).toBe(0);
+});
+
 test("Mock 체험에서 측정을 고치고 후속 조기 종료 후에도 다른 심사자는 시작할 수 있다", async ({ page, context }) => {
   const rooms = makeSampleRooms();
   rooms[0].phase = 4;

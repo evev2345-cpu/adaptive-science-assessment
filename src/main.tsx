@@ -37,13 +37,20 @@ import {
   storedStudentToken, studentTokenKey, teacherTokenKey, type SharedLink, type SharedSession,
 } from "./sharedClient.ts";
 const key = "science.classrooms.v3";
-const competitionDemo = new URLSearchParams(location.search).get("demo") === "1";
-const demoKey = "science.competition-demo.v1";
+const demoMode = new URLSearchParams(location.search).get("demo");
+const competitionDemo = demoMode === "1";
+const recordingDemo = demoMode === "recording" && import.meta.env.DEV && !import.meta.env.VITE_SITE_GOOGLE;
+const isolatedDemo = competitionDemo || recordingDemo;
+const demoKey = recordingDemo ? "science.recording-demo.v1" : "science.competition-demo.v1";
 const hostedShared = !!import.meta.env.VITE_SITE_GOOGLE && !competitionDemo;
 function readLocal(): Room[] {
-  if (competitionDemo) {
+  if (isolatedDemo) {
     const saved = sessionStorage.getItem(demoKey);
     const rooms: Room[] = saved ? JSON.parse(saved) : makeSampleRooms();
+    if (recordingDemo) {
+      if (!saved) rooms[0].model = "gemma4:e4b";
+      return rooms;
+    }
     return rooms.map((room) => ({ ...room, model: undefined }));
   }
   const saved = localStorage.getItem(key);
@@ -75,7 +82,7 @@ function App() {
   }
   function write(latest: Room[]) {
     if (role === "teacher" || role === "student") sharedCache.current = structuredClone(latest);
-    else if (competitionDemo) sessionStorage.setItem(demoKey, JSON.stringify(latest));
+    else if (isolatedDemo) sessionStorage.setItem(demoKey, JSON.stringify(latest));
     else localStorage.setItem(key, JSON.stringify(latest));
     set(latest);
   }
@@ -129,7 +136,7 @@ function App() {
     return () => { active = false; };
   }, []);
   useEffect(() => {
-    if (hostedShared || competitionDemo) return;
+    if (hostedShared || isolatedDemo) return;
     const sync = () => set(readLocal());
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
@@ -417,7 +424,7 @@ function App() {
         <div className="row title">
           <h1>{mode === 2 ? "학급 대시보드" : unit.title}</h1>
           <small>
-            <CloudCheck /> {competitionDemo ? "체험용 Mock AI · 이 탭에 저장" : role === "local" ? "이 브라우저에 저장" : saving ? "공유 학급에 저장 중" : "공유 학급에 저장"}
+            <CloudCheck /> {competitionDemo ? "체험용 Mock AI · 이 탭에 저장" : recordingDemo ? "녹화용 가상 학급 · 이 탭에 저장" : role === "local" ? "이 브라우저에 저장" : saving ? "공유 학급에 저장 중" : "공유 학급에 저장"}
           </small>
         </div>
         {role === "student" && <button className="pale" onClick={() => { localStorage.removeItem(studentTokenKey); location.reload(); }}>학생 링크 닫기</button>}
