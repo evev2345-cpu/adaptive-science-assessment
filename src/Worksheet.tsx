@@ -163,7 +163,6 @@ function PracticeCircuit({ s, save }: Pick<Props, "s" | "save">) {
       <button type="button" className="pale" aria-expanded={open} aria-controls={id} onClick={toggle}>
         {open ? "연습 회로 닫기" : "연습 회로 펼치기"}
       </button>
-      <p>연습에서 회로를 다시 조작할 수 있어요. 펼친 기록은 선생님에게 표시돼요.</p>
       <div id={id} hidden={!open}>
         {open && <Circuit s={circuit} save={() => setCircuit({ ...circuit })} editable />}
       </div>
