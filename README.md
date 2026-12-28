@@ -24,7 +24,7 @@
 
 ## GitHub 코드의 로컬 실행과 실제 AI
 
-**실제 AI 연동은 개발 중 `localhost`에서 Ollama의 Gemma 4 E4B(`gemma4:e4b`)로 테스트했습니다.** 가상 POE 답안과 후속·보충 응답을 로컬 모델에 보내고, 서버 검증을 거친 판정과 인용을 확인했습니다. 실제 모델 검증 기록은 [로컬 Gemma 테스트 기록](CODEX_HANDOFF.md#4-실제-실행한-테스트와-결과)에서 볼 수 있습니다. 해당 기록은 개발 중 검증한 버전에 해당하며, 이 제출 커밋의 자동 검증 결과와 구분합니다.
+**실제 AI 연동은 개발 중 `localhost`에서 Ollama의 Gemma 4 E4B(`gemma4:e4b`)로 테스트했습니다.** 가상 POE 답안과 후속·보충 응답을 로컬 모델에 보내고, 서버 검증을 거친 판정과 인용을 확인했습니다. 실제 모델 검증 기록은 [로컬 Gemma 테스트 기록](docs/CODEX_HANDOFF.md#4-실제-실행한-테스트와-결과)에서 볼 수 있습니다. 해당 기록은 개발 중 검증한 버전에 해당하며, 이 제출 커밋의 자동 검증 결과와 구분합니다.
 
 | 실행 환경 | 진단 방식 | 기록 저장 |
 | --- | --- | --- |
@@ -65,5 +65,3 @@ npx playwright test tests/competition-session.spec.ts
 실제 Ollama를 연결한 환경에서 선택적으로 실행할 수 있는 검증은 `node --test --test-concurrency=1 tests/gemma.live.ts tests/student02.live.ts`입니다. 가상 답안으로 모델을 직접 호출하므로 일반 단위 테스트와 실행 시간이 다를 수 있습니다.
 
 - [수업 적용 설계서 초안](LESSON_DESIGN_DRAFT.md)
-- [3분 시연 영상 촬영 대본](DEMO_SCRIPT_3MIN.md)
-- [제품 설계 원칙](PRODUCT_VISION.md)
