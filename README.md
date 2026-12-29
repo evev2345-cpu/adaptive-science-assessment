@@ -66,4 +66,4 @@ npx playwright test tests/competition-session.spec.ts
 
 실제 Ollama를 연결한 환경에서 선택적으로 실행할 수 있는 검증은 `node --test --test-concurrency=1 tests/gemma.live.ts tests/student02.live.ts`입니다. 가상 답안으로 모델을 직접 호출하므로 일반 단위 테스트와 실행 시간이 다를 수 있습니다.
 
-- [수업 적용 설계서 초안](LESSON_DESIGN_DRAFT.md)
+- [수업 적용 설계서](LESSON_DESIGN.md)
